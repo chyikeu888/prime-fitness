@@ -1,0 +1,145 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\Member;
+use App\Models\MembershipPlan;
+use App\Models\Payment;
+use Carbon\Carbon;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
+
+class MemberManageController extends Controller
+{
+    public function index(Request $request)
+    {
+        $query = Member::with('plan')->orderByDesc('created_at');
+
+        if ($search = $request->input('search')) {
+            $query->where(function ($q) use ($search) {
+                $q->where('full_name', 'like', "%$search%")
+                  ->orWhere('member_code', 'like', "%$search%")
+                  ->orWhere('email', 'like', "%$search%")
+                  ->orWhere('phone', 'like', "%$search%");
+            });
+        }
+
+        if ($status = $request->input('status')) {
+            $query->where('status', $status);
+        }
+
+        $members = $query->paginate(20)->withQueryString();
+        return view('admin.members.index', compact('members'));
+    }
+
+    public function create()
+    {
+        $plans = MembershipPlan::active()->orderBy('duration_months')->get();
+        return view('admin.members.create', compact('plans'));
+    }
+
+    public function store(Request $request)
+    {
+        $data = $request->validate([
+            'full_name'      => 'required|string|max:255',
+            'phone'          => 'required|string|max:20',
+            'email'          => 'nullable|email|unique:members,email',
+            'category'       => 'required|in:student,general',
+            'plan_id'        => 'required|exists:membership_plans,id',
+            'start_date'     => 'required|date',
+            'payment_status' => 'required|in:paid,unpaid',
+            'notes'          => 'nullable|string',
+            'birth_date'     => 'nullable|date',
+            'address'        => 'nullable|string',
+        ]);
+
+        $plan = MembershipPlan::findOrFail($data['plan_id']);
+        $start = Carbon::parse($data['start_date']);
+        $end = $start->copy()->addMonths($plan->duration_months);
+
+        $days = now()->diffInDays($end, false);
+        if ($days <= 0) $status = 'expired';
+        elseif ($days <= 7) $status = 'expiring';
+        else $status = 'active';
+
+        $member = Member::create(array_merge($data, [
+            'member_code' => Member::generateMemberCode(),
+            'password'    => Hash::make('prime123'),
+            'end_date'    => $end->toDateString(),
+            'status'      => $status,
+        ]));
+
+        // Auto-create payment if paid
+        if ($data['payment_status'] === 'paid') {
+            $price = $data['category'] === 'student' ? $plan->student_price : $plan->general_price;
+            Payment::create([
+                'reference'    => Payment::generateReference(),
+                'member_id'    => $member->id,
+                'amount'       => $price,
+                'status'       => 'paid',
+                'method'       => 'cash',
+                'paid_at'      => today(),
+                'period_start' => $data['start_date'],
+                'period_end'   => $end->toDateString(),
+            ]);
+        }
+
+        return redirect()->route('admin.members.show', $member)
+            ->with('success', "Member {$member->full_name} berhasil ditambahkan. Password default: prime123");
+    }
+
+    public function show(Member $member)
+    {
+        $member->load(['plan', 'payments', 'checkIns' => fn($q) => $q->orderByDesc('checked_in_at')->limit(10)]);
+        return view('admin.members.show', compact('member'));
+    }
+
+    public function edit(Member $member)
+    {
+        $plans = MembershipPlan::active()->orderBy('duration_months')->get();
+        return view('admin.members.edit', compact('member', 'plans'));
+    }
+
+    public function update(Request $request, Member $member)
+    {
+        $data = $request->validate([
+            'full_name'      => 'required|string|max:255',
+            'phone'          => 'required|string|max:20',
+            'email'          => 'nullable|email|unique:members,email,' . $member->id,
+            'category'       => 'required|in:student,general',
+            'plan_id'        => 'required|exists:membership_plans,id',
+            'start_date'     => 'required|date',
+            'end_date'       => 'required|date|after_or_equal:start_date',
+            'status'         => 'required|in:active,expiring,expired,pending',
+            'payment_status' => 'required|in:paid,unpaid',
+            'notes'          => 'nullable|string',
+            'birth_date'     => 'nullable|date',
+            'address'        => 'nullable|string',
+        ]);
+
+        $member->update($data);
+        return redirect()->route('admin.members.show', $member)
+            ->with('success', 'Data member berhasil diperbarui.');
+    }
+
+    public function destroy(Member $member)
+    {
+        $member->delete();
+        return redirect()->route('admin.members.index')
+            ->with('success', 'Member berhasil dihapus.');
+    }
+
+    public function checkin(Request $request, Member $member)
+    {
+        $status = in_array($member->status, ['active', 'expiring']) ? 'allowed' : 'blocked';
+        $member->checkIns()->create([
+            'checked_in_at' => now(),
+            'access_status' => $status,
+        ]);
+        return back()->with(
+            $status === 'allowed' ? 'success' : 'error',
+            $status === 'allowed' ? 'Check-in berhasil dicatat.' : 'Akses ditolak: masa aktif habis.'
+        );
+    }
+}
