@@ -52,3 +52,30 @@ Fitur: menu tombol (klik tombol = intent pasti, tercatat `sumber ...+tombol` di 
 (`POST /link-account`, dicocokkan dengan `data/member_tiruan.json`), tombol klarifikasi saat model ragu,
 notifikasi keluhan/hubungi admin ke `ADMIN_CHAT_ID` (ketik `/id` ke bot untuk melihat chat ID-mu).
 Untuk demo: ganti salah satu `no_hp` di `data/member_tiruan.json` dengan nomor HP-mu sendiri.
+
+## Pengingat
+
+Pengingat membership otomatis (`app/reminders.py`) untuk member yang akun chat-nya sudah terhubung lewat tombol "Bagikan nomor HP":
+
+| Jenis | Kapan dikirim (relatif terhadap tanggal berakhir) |
+|---|---|
+| `H-3` | 3 sampai 1 hari sebelum berakhir |
+| `+5` | 5 sampai 19 hari setelah berakhir |
+| `+20` | 20 sampai 30 hari setelah berakhir (pengingat terakhir) |
+
+- Rentang hari dipakai, bukan tanggal tepat, supaya pengingat tetap terkirim walau bot sempat mati sehari.
+- Setiap jenis dikirim sekali per masa aktif (dicatat di tabel `pengingat_terkirim`).
+- Endpoint: `GET /reminders/due?tanggal=YYYY-MM-DD` (daftar yang perlu dikirim; `tanggal` opsional untuk demo) dan `POST /reminders/sent` (tandai terkirim, ikut dicatat di log dengan `action` `reminder`).
+- Bot mengirim otomatis setiap hari pukul 09.00 WIB selama bot berjalan.
+- Demo: `/cek_pengingat` atau `/cek_pengingat 2026-12-07` (pura-pura hari ini tanggal itu). Kalau `ADMIN_CHAT_ID` diisi, perintah ini khusus admin.
+
+## Dashboard
+
+Dashboard laporan admin (`dashboard/app.py`, Streamlit) yang membaca log percakapan SQLite:
+
+```powershell
+python scripts\isi_log_demo.py   # opsional: isi log simulasi 15 hari (user_id demo:..., Gemini tidak dipanggil)
+streamlit run dashboard/app.py   # buka http://localhost:8501
+```
+
+Isi: total pesan, pengguna unik, keluhan dan permintaan admin, persentase dijawab Gemini, pengingat terkirim, grafik pesan per intent, topik pertanyaan info gym (dari kata kunci), pesan per hari, tabel tindak lanjut admin, pesan yang membuat model kurang yakin (confidence < 0,6), dan waktu respons per sumber. Data demo bisa disembunyikan dengan toggle, atau dihapus dengan `python scripts\isi_log_demo.py --hapus`.

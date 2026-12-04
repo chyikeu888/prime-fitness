@@ -8,7 +8,9 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from . import db, intent as model_intent, members, router
+from datetime import date
+
+from . import db, intent as model_intent, members, reminders, router
 from .templates import TEMPLATE
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -106,6 +108,25 @@ def link_account(body: LinkIn):
     db.simpan_akun(body.user_id, members.normalisasi_hp(body.no_hp))
     return {"linked": True, "nama": m["nama"],
             "reply": f"Terima kasih, akun kak {m['nama']} sudah terhubung ✅\n{members.ringkas_status(m)}"}
+
+
+class PengingatTerkirimIn(BaseModel):
+    user_id: str
+    jenis: str
+    berakhir: str
+
+
+@app.get("/reminders/due")
+def reminders_due(tanggal: date | None = None):
+    """Pengingat yang perlu dikirim. `tanggal` opsional untuk demo (pura-pura hari ini tanggal itu)."""
+    return reminders.jatuh_tempo(tanggal)
+
+
+@app.post("/reminders/sent")
+def reminders_sent(body: PengingatTerkirimIn):
+    db.catat_pengingat(body.user_id, body.jenis, body.berakhir)
+    db.catat(body.user_id, f"[pengingat {body.jenis}]", "pengingat", None, None, "reminder", "sistem", 0)
+    return {"ok": True}
 
 
 @app.get("/logs")

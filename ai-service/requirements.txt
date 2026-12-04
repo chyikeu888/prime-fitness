@@ -6,5 +6,9 @@ scikit-learn==1.6.1
 joblib
 numpy
 pytest
-python-telegram-bot
+python-telegram-bot[job-queue]
 httpx
+streamlit
+altair
+pandas
+tzdata

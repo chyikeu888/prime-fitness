@@ -21,6 +21,13 @@ CREATE TABLE IF NOT EXISTS akun_terhubung (
     user_id TEXT PRIMARY KEY,
     no_hp TEXT NOT NULL,
     waktu TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS pengingat_terkirim (
+    user_id TEXT NOT NULL,
+    jenis TEXT NOT NULL,
+    berakhir TEXT NOT NULL,
+    waktu TEXT NOT NULL,
+    PRIMARY KEY (user_id, jenis, berakhir)
 )
 """
 
@@ -62,3 +69,20 @@ def no_hp_akun(user_id):
     with _koneksi() as con:
         r = con.execute("SELECT no_hp FROM akun_terhubung WHERE user_id = ?", (user_id,)).fetchone()
     return r["no_hp"] if r else None
+
+
+def semua_akun():
+    with _koneksi() as con:
+        return [(r["user_id"], r["no_hp"]) for r in con.execute("SELECT user_id, no_hp FROM akun_terhubung")]
+
+
+def pengingat_sudah(user_id, jenis, berakhir):
+    with _koneksi() as con:
+        return con.execute("SELECT 1 FROM pengingat_terkirim WHERE user_id=? AND jenis=? AND berakhir=?",
+                           (user_id, jenis, berakhir)).fetchone() is not None
+
+
+def catat_pengingat(user_id, jenis, berakhir):
+    with _koneksi() as con:
+        con.execute("INSERT OR IGNORE INTO pengingat_terkirim VALUES (?,?,?,?)",
+                    (user_id, jenis, berakhir, datetime.now().isoformat(timespec="seconds")))

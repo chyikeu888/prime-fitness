@@ -5,6 +5,8 @@ Jalankan (server FastAPI harus sudah jalan di terminal lain):
 """
 import logging
 import os
+from datetime import time as jam
+from zoneinfo import ZoneInfo
 from pathlib import Path
 
 import httpx
@@ -127,6 +129,45 @@ async def klik_klarifikasi(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await kirim_ke_ai(update, context, teks, q.data)
 
 
+async def kirim_pengingat(context: ContextTypes.DEFAULT_TYPE, tanggal: str | None = None) -> int:
+    """Ambil pengingat yang jatuh tempo dari layanan AI, kirim, lalu tandai terkirim."""
+    try:
+        async with httpx.AsyncClient(timeout=30) as c:
+            r = await c.get(f"{AI_URL}/reminders/due", params={"tanggal": tanggal} if tanggal else None)
+            daftar = r.json()
+            terkirim = 0
+            for p in daftar:
+                chat_id = p["user_id"].split(":", 1)[1]
+                try:
+                    await context.bot.send_message(chat_id, p["text"])
+                except Exception as e:
+                    log.warning("Pengingat ke %s gagal: %s", chat_id, e)
+                    continue
+                await c.post(f"{AI_URL}/reminders/sent",
+                             json={k: p[k] for k in ("user_id", "jenis", "berakhir")})
+                terkirim += 1
+    except Exception as e:
+        log.error("Gagal memproses pengingat: %s", e)
+        return -1
+    log.info("Pengingat terkirim: %d", terkirim)
+    return terkirim
+
+
+async def job_pengingat(context: ContextTypes.DEFAULT_TYPE):
+    await kirim_pengingat(context)
+
+
+async def cmd_cek_pengingat(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Untuk demo: /cek_pengingat atau /cek_pengingat 2026-12-07 (pura-pura hari ini tanggal itu)."""
+    if ADMIN_CHAT_ID and str(update.effective_chat.id) != ADMIN_CHAT_ID:
+        await update.message.reply_text("Perintah ini khusus admin.")
+        return
+    tanggal = context.args[0] if context.args else None
+    n = await kirim_pengingat(context, tanggal)
+    await update.message.reply_text(GANGGUAN if n < 0 else
+                                    f"Selesai. {n} pengingat terkirim" + (f" (tanggal uji {tanggal})." if tanggal else "."))
+
+
 def buat_app() -> Application:
     app = Application.builder().token(TOKEN).build()
     app.add_handler(CommandHandler("start", start))
@@ -134,7 +175,10 @@ def buat_app() -> Application:
     app.add_handler(CommandHandler("id", cmd_id))
     app.add_handler(MessageHandler(filters.CONTACT, terima_kontak))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, terima_teks))
+    app.add_handler(CommandHandler("cek_pengingat", cmd_cek_pengingat))
     app.add_handler(CallbackQueryHandler(klik_klarifikasi))
+    # Pengingat otomatis setiap hari pukul 09.00 WIB (selama bot berjalan)
+    app.job_queue.run_daily(job_pengingat, time=jam(9, 0, tzinfo=ZoneInfo("Asia/Jakarta")))
     return app
 
 
