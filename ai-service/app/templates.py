@@ -5,6 +5,9 @@ MENU = ["Info gym & harga", "Daftar member", "Perpanjang membership",
 
 TEMPLATE = {
     "basa_basi": "Halo kak! 👋 Aku asisten Prime Fitness Studio. Ada yang bisa aku bantu? Pilih menu di bawah atau ketik pertanyaanmu ya.",
+    "basa_basi_salam": "Waalaikumsalam kak! 👋 Aku asisten Prime Fitness Studio. Ada yang bisa aku bantu? Pilih menu di bawah atau ketik pertanyaanmu ya.",
+    "basa_basi_terima_kasih": "Sama-sama kak! 😊 Kalau ada yang ingin ditanyakan lagi, tinggal ketik ya.",
+    "basa_basi_penutup": "Siap kak 👍 Kalau butuh bantuan lagi, tinggal pilih menu atau ketik pertanyaanmu ya.",
     "keluhan": "Mohon maaf atas ketidaknyamanannya, kak 🙏 Keluhanmu sudah kami catat dan diteruskan ke admin. Admin akan menghubungimu secepatnya.",
     "hubungi_admin": "Baik kak, pesanmu sudah kami teruskan ke admin. Admin akan membalas secepatnya pada jam operasional (08.00–22.00 WIB).",
     "luar_konteks": "Maaf kak, aku hanya bisa membantu seputar Prime Fitness Studio dan kebugaran (latihan & nutrisi). Untuk pertanyaan lain, silakan cari sumber yang tepat ya 🙏",

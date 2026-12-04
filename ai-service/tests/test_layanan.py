@@ -54,6 +54,19 @@ def test_log_tercatat(client):
     assert len(client.get("/logs").json()) >= 1
 
 
+@pytest.mark.parametrize("teks, awal", [
+    ("halo kak", "Halo kak"),
+    ("makasih min", "Sama-sama"),
+    ("oke", "Siap kak"),
+    ("selesai", "Siap kak"),
+    ("assalamualaikum min", "Waalaikumsalam"),
+])
+def test_basa_basi_sesuai_konteks(client, monkeypatch, teks, awal):
+    monkeypatch.setattr(llm, "jawab", lambda *a, **k: pytest.fail("Gemini tidak boleh dipanggil"))
+    r = client.post("/chat", json={"user_id": "t:1", "text": teks}).json()
+    assert r["intent"] == "basa_basi" and r["reply"].startswith(awal)
+
+
 def test_tombol_intent_paksa(client, monkeypatch):
     monkeypatch.setattr(llm, "jawab", lambda *a, **k: ("harga paket ...", None))
     r = client.post("/chat", json={"user_id": "t:9", "text": "Daftar member", "intent_paksa": "pendaftaran"}).json()

@@ -1,5 +1,6 @@
 """Otak /chat: intent -> (template | Gemini | data member) -> balasan + action."""
 from . import config, intent as model_intent, llm, members
+from .preprocess import bersihkan
 from .templates import CADANGAN, MENU, TEMPLATE
 
 INTENT_GEMINI = {"info_gym", "info_kebugaran", "pendaftaran", "perpanjangan"}
@@ -26,6 +27,24 @@ def _pakai_gemini(teks, intent, status_member=None):
 
 INTENT_VALID = INTENT_GEMINI | INTENT_BISNIS | {"basa_basi", "luar_konteks"}
 
+# Label basa_basi mencakup sapaan, terima kasih, dan penutup. Kata kunci ini memilih balasannya.
+KATA_TERIMA_KASIH = {"thanks", "thank", "tq", "tengkyu", "mksh", "nuhun"}
+KATA_PENUTUP = {"oke", "ok", "okey", "okay", "oce", "sip", "siap", "selesai", "cukup",
+                "bye", "dadah", "sama2"}
+FRASA_PENUTUP = ("sampai jumpa", "itu aja", "itu saja", "sama sama")
+
+
+def _balasan_basa_basi(teks: str):
+    bersih = bersihkan(teks)
+    kata = set(bersih.split())
+    if "terima kasih" in bersih or kata & KATA_TERIMA_KASIH:
+        return _hasil(TEMPLATE["basa_basi_terima_kasih"], "answered", "template")
+    if any(k.startswith(("assalam", "asalam")) for k in kata):
+        return _hasil(TEMPLATE["basa_basi_salam"], "answered", "template", MENU)
+    if kata & KATA_PENUTUP or any(f in bersih for f in FRASA_PENUTUP):
+        return _hasil(TEMPLATE["basa_basi_penutup"], "answered", "template")
+    return _hasil(TEMPLATE["basa_basi"], "answered", "template", MENU)
+
 
 def proses(user_id: str, teks: str, intent_paksa: str | None = None) -> dict:
     if intent_paksa in INTENT_VALID:
@@ -49,7 +68,7 @@ def proses(user_id: str, teks: str, intent_paksa: str | None = None) -> dict:
     elif intent == "luar_konteks":
         hasil = _hasil(TEMPLATE["luar_konteks"], "rejected", "template", MENU)
     elif intent == "basa_basi":
-        hasil = _hasil(TEMPLATE["basa_basi"], "answered", "template", MENU)
+        hasil = _balasan_basa_basi(teks)
     elif intent == "status_membership":
         m = members.cari_member(user_id)
         if m is None:
