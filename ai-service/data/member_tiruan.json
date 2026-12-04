@@ -1,0 +1,5 @@
+[
+  {"nama": "Budi Santoso", "no_hp": "6281234567801", "telegram_chat_id": "111", "paket": "Umum 3 bulan", "mulai": "2026-10-01", "berakhir": "2026-12-31"},
+  {"nama": "Siti Aminah", "no_hp": "6281234567802", "telegram_chat_id": null, "paket": "Pelajar 1 bulan", "mulai": "2026-11-10", "berakhir": "2026-12-10"},
+  {"nama": "Andi Pratama", "no_hp": "6281234567803", "telegram_chat_id": null, "paket": "Umum 1 bulan", "mulai": "2026-10-15", "berakhir": "2026-11-15"}
+]

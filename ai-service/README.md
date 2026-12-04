@@ -1,0 +1,43 @@
+# ai-service: Layanan AI Prime Fitness (FastAPI)
+
+Endpoint:
+- `GET /health`: cek layanan hidup dan model termuat
+- `POST /predict-intent`: tebak intent satu pesan
+- `POST /chat`: intent → template / Gemini / data member → balasan + `action`, dicatat ke SQLite
+- `GET /logs`: 20 log terakhir (demo)
+- `GET /docs`: Swagger, untuk mencoba semua endpoint di browser
+
+## Menjalankan di laptop (Windows, terminal VS Code)
+
+```powershell
+cd ai-service
+python -m venv venv
+venv\Scripts\activate
+pip install -r requirements.txt
+copy .env.example .env        # lalu isi GEMINI_API_KEY di .env
+python scripts\cek_gemini.py  # langkah 0: cek key, model, waktu respons
+uvicorn app.main:app --reload # server di http://127.0.0.1:8000/docs
+```
+
+Terminal kedua (server tetap jalan): `python scripts\coba_10_pesan.py`.
+Uji otomatis (tanpa internet, Gemini dipalsukan): `python -m pytest -q`.
+
+## Alur /chat
+
+| Kondisi | Yang menjawab | `action` |
+|---|---|---|
+| confidence < `AMBANG_INTENT`, dua tebakan teratas sama-sama intent bisnis | tombol klarifikasi (`options`) | `clarify` |
+| confidence < ambang, lainnya | Gemini (mode "tidak yakin") | `answered` |
+| `keluhan`, `hubungi_admin` | template | `handoff_admin` |
+| `luar_konteks` | template + menu | `rejected` |
+| `basa_basi` | template + menu | `answered` |
+| `status_membership` | data member (sementara `data/member_tiruan.json`) | `answered` / `need_phone` |
+| `info_gym`, `info_kebugaran`, `pendaftaran`, `perpanjangan` | Gemini + `data/info_gym.md`; gagal → template cadangan | `answered` |
+
+Kolom `sumber` di response/log: `template`, `gemini`, `cadangan` (Gemini gagal), `sistem` (data member).
+
+## Catatan
+- `models/` saat ini berisi **model uji** (dilatih ulang dari data v5 dengan setelan notebook, macro F1 0,978). Ganti dengan file dari Kaggle: `model_a_tfidf_lr.joblib` dan `intent_meta.json`.
+- `app/preprocess.py` wajib identik dengan notebook. Ubah notebook → salin ulang → `pytest`.
+- `.env` dan `*.db` tidak boleh di-commit (sudah di `.gitignore`).
+- Member tiruan: chat ID `111` = Budi (aktif). Diganti endpoint Laravel setelah tim Full-Stack siap.
