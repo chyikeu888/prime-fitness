@@ -41,3 +41,14 @@ Kolom `sumber` di response/log: `template`, `gemini`, `cadangan` (Gemini gagal),
 - `app/preprocess.py` wajib identik dengan notebook. Ubah notebook → salin ulang → `pytest`.
 - `.env` dan `*.db` tidak boleh di-commit (sudah di `.gitignore`).
 - Member tiruan: chat ID `111` = Budi (aktif). Diganti endpoint Laravel setelah tim Full-Stack siap.
+
+## Bot Telegram (langkah 2)
+
+1. Buat bot lewat @BotFather (`/newbot`), lalu isi `TELEGRAM_BOT_TOKEN` di `.env`.
+2. Terminal 1: `uvicorn app.main:app` · Terminal 2: `python bot\telegram_bot.py`
+3. Di Telegram, buka bot-mu dan ketik `/start`.
+
+Fitur: menu tombol (klik tombol = intent pasti, tercatat `sumber ...+tombol` di log), tombol "Bagikan nomor HP"
+(`POST /link-account`, dicocokkan dengan `data/member_tiruan.json`), tombol klarifikasi saat model ragu,
+notifikasi keluhan/hubungi admin ke `ADMIN_CHAT_ID` (ketik `/id` ke bot untuk melihat chat ID-mu).
+Untuk demo: ganti salah satu `no_hp` di `data/member_tiruan.json` dengan nomor HP-mu sendiri.

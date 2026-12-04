@@ -16,6 +16,11 @@ CREATE TABLE IF NOT EXISTS log_percakapan (
     action TEXT,
     sumber TEXT,
     durasi_ms INTEGER
+);
+CREATE TABLE IF NOT EXISTS akun_terhubung (
+    user_id TEXT PRIMARY KEY,
+    no_hp TEXT NOT NULL,
+    waktu TEXT NOT NULL
 )
 """
 
@@ -28,7 +33,7 @@ def _koneksi():
 
 def siapkan():
     with _koneksi() as con:
-        con.execute(SKEMA)
+        con.executescript(SKEMA)
 
 
 def catat(user_id, pesan, intent, confidence, balasan, action, sumber, durasi_ms):
@@ -45,3 +50,15 @@ def terbaru(n=20):
     with _koneksi() as con:
         rows = con.execute("SELECT * FROM log_percakapan ORDER BY id DESC LIMIT ?", (n,)).fetchall()
     return [dict(r) for r in rows]
+
+
+def simpan_akun(user_id, no_hp):
+    with _koneksi() as con:
+        con.execute("INSERT OR REPLACE INTO akun_terhubung (user_id, no_hp, waktu) VALUES (?,?,?)",
+                    (user_id, no_hp, datetime.now().isoformat(timespec="seconds")))
+
+
+def no_hp_akun(user_id):
+    with _koneksi() as con:
+        r = con.execute("SELECT no_hp FROM akun_terhubung WHERE user_id = ?", (user_id,)).fetchone()
+    return r["no_hp"] if r else None

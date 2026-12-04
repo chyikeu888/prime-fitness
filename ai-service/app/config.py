@@ -13,7 +13,7 @@ def _path(nama_env: str, bawaan: str) -> Path:
 
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
 GEMINI_TIMEOUT_DETIK = float(os.getenv("GEMINI_TIMEOUT_DETIK", "15"))
 AMBANG_INTENT = float(os.getenv("AMBANG_INTENT", "0.5"))
 

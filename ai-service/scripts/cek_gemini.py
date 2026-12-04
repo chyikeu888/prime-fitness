@@ -15,9 +15,9 @@ if not config.GEMINI_API_KEY or config.GEMINI_API_KEY.startswith("isi_"):
     sys.exit(1)
 print(f"Key terbaca (panjang {len(config.GEMINI_API_KEY)} karakter, isinya tidak ditampilkan).")
 
-print("\n== 2. Model 'flash' yang tersedia di akunmu ==")
+print("\n== 2. Model Gemini yang tersedia di akunmu ==")
 try:
-    nama = [m.name for m in llm._get_client().models.list() if "flash" in m.name]
+    nama = [m.name for m in llm._get_client().models.list() if "gemini" in m.name]
     for n in nama:
         print(" -", n.replace("models/", ""))
 except Exception as e:

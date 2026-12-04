@@ -52,3 +52,19 @@ def test_gemini_dipakai_dan_cadangan(client, monkeypatch):
 
 def test_log_tercatat(client):
     assert len(client.get("/logs").json()) >= 1
+
+
+def test_tombol_intent_paksa(client, monkeypatch):
+    monkeypatch.setattr(llm, "jawab", lambda *a, **k: ("harga paket ...", None))
+    r = client.post("/chat", json={"user_id": "t:9", "text": "Daftar member", "intent_paksa": "pendaftaran"}).json()
+    assert r["intent"] == "pendaftaran" and r["confidence"] == 1.0
+
+
+def test_hubungkan_akun_lewat_nomor(client):
+    r = client.post("/chat", json={"user_id": "telegram:222", "text": "member aku sampai kapan ya?"}).json()
+    assert r["action"] == "need_phone"
+    r = client.post("/link-account", json={"user_id": "telegram:222", "no_hp": "+62 812-3456-7802"}).json()
+    assert r["linked"] and r["nama"] == "Siti Aminah"
+    r = client.post("/chat", json={"user_id": "telegram:222", "text": "member aku sampai kapan ya?"}).json()
+    assert r["sumber"] == "sistem" and "Siti" in r["reply"]
+    assert client.post("/link-account", json={"user_id": "telegram:333", "no_hp": "08999"}).json()["linked"] is False

@@ -24,9 +24,17 @@ def _pakai_gemini(teks, intent, status_member=None):
     return _hasil(CADANGAN.get(intent, CADANGAN["umum"]), "answered", "cadangan", MENU)
 
 
-def proses(user_id: str, teks: str) -> dict:
-    t = model_intent.tebak(teks)
-    intent, conf = t["intent"], t["confidence"]
+INTENT_VALID = INTENT_GEMINI | INTENT_BISNIS | {"basa_basi", "luar_konteks"}
+
+
+def proses(user_id: str, teks: str, intent_paksa: str | None = None) -> dict:
+    if intent_paksa in INTENT_VALID:
+        # Pengguna menekan tombol: intent sudah pasti, model tidak perlu menebak
+        t = {"intent": intent_paksa, "confidence": 1.0, "is_confident": True,
+             "kedua": intent_paksa, "confidence_kedua": 0.0, "probabilities": {}}
+    else:
+        t = model_intent.tebak(teks)
+    intent = t["intent"]
 
     # 1) Model ragu
     if not t["is_confident"]:

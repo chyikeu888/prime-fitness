@@ -8,7 +8,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from . import db, intent as model_intent, router
+from . import db, intent as model_intent, members, router
+from .templates import TEMPLATE
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("ai-service")
@@ -49,6 +50,12 @@ class PesanIn(BaseModel):
 class ChatIn(BaseModel):
     user_id: str = Field(..., examples=["telegram:111"])
     text: str = Field(..., examples=["kak gym buka jam berapa ya?"])
+    intent_paksa: str | None = Field(None, description="Diisi bot saat pengguna menekan tombol menu/klarifikasi")
+
+
+class LinkIn(BaseModel):
+    user_id: str = Field(..., examples=["telegram:222"])
+    no_hp: str = Field(..., examples=["+6281234567802"])
 
 
 def _cek_teks(text: str):
@@ -80,13 +87,25 @@ def chat(body: ChatIn):
     if (e := _cek_teks(body.text)):
         return e
     t0 = time.perf_counter()
-    h = router.proses(body.user_id, body.text)
+    h = router.proses(body.user_id, body.text, body.intent_paksa)
     durasi = int((time.perf_counter() - t0) * 1000)
+    sumber_log = h["sumber"] + ("+tombol" if body.intent_paksa else "")
     db.catat(body.user_id, body.text, h["intent"], h["confidence"], h["reply"],
-             h["action"], h["sumber"], durasi)
+             h["action"], sumber_log, durasi)
     return {"reply": h["reply"], "intent": h["intent"], "confidence": h["confidence"],
             "action": h["action"], "options": h["options"], "sumber": h["sumber"],
             "durasi_ms": durasi}
+
+
+@app.post("/link-account")
+def link_account(body: LinkIn):
+    """Menghubungkan akun chat (mis. Telegram) dengan member lewat nomor HP."""
+    m = members.cari_member_hp(body.no_hp)
+    if m is None:
+        return {"linked": False, "reply": TEMPLATE["member_tidak_ditemukan"]}
+    db.simpan_akun(body.user_id, members.normalisasi_hp(body.no_hp))
+    return {"linked": True, "nama": m["nama"],
+            "reply": f"Terima kasih, akun kak {m['nama']} sudah terhubung ✅\n{members.ringkas_status(m)}"}
 
 
 @app.get("/logs")
