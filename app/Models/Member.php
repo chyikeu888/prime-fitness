@@ -14,6 +14,9 @@ class Member extends Authenticatable
 
     protected $fillable = [
         'member_code',
+        'sheet_member_no',
+        'sheet_row',
+        'sheet_synced_at',
         'full_name',
         'phone',
         'email',
@@ -40,6 +43,8 @@ class Member extends Authenticatable
         'end_date' => 'date',
         'birth_date' => 'date',
         'last_reminder_at' => 'date',
+        'sheet_synced_at' => 'datetime',
+        'sheet_row' => 'integer',
     ];
 
     public function plan(): BelongsTo

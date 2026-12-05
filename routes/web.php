@@ -11,12 +11,15 @@ use App\Http\Controllers\Admin\PaymentController;
 use App\Http\Controllers\Admin\CheckInController;
 use App\Http\Controllers\Admin\MembershipPlanController;
 use App\Http\Controllers\Admin\RenewalReminderController;
+use App\Http\Controllers\Admin\GoogleSheetsController;
+use App\Http\Controllers\GoogleSheetsWebhookController;
 use App\Http\Middleware\AdminAuthenticate;
 use App\Http\Middleware\MemberAuthenticate;
 use Illuminate\Support\Facades\Route;
 
 // ─── Public ──────────────────────────────────────────────────────────────────
 Route::get('/', [HomeController::class, 'index'])->name('home');
+Route::post('/webhooks/google-sheets', [GoogleSheetsWebhookController::class, 'handle'])->name('webhooks.google-sheets');
 
 // ─── Member Auth (Terpisah sesuai Figma) ──────────────────────────────────────
 Route::get('/login',     [MemberLoginController::class, 'showForm'])->name('login');
@@ -74,5 +77,13 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/reminders',                   [RenewalReminderController::class, 'store'])->name('reminders.store');
         Route::patch('/reminders/{reminder}/sent',  [RenewalReminderController::class, 'markSent'])->name('reminders.sent');
         Route::delete('/reminders/{reminder}',      [RenewalReminderController::class, 'destroy'])->name('reminders.destroy');
+
+        // Google Sheets 2-Way Sync
+        Route::get('/sheets',           [GoogleSheetsController::class, 'index'])->name('sheets.index');
+        Route::post('/sheets/settings', [GoogleSheetsController::class, 'updateSettings'])->name('sheets.settings');
+        Route::post('/sheets/pull',     [GoogleSheetsController::class, 'pull'])->name('sheets.pull');
+        Route::post('/sheets/push',     [GoogleSheetsController::class, 'push'])->name('sheets.push');
+        Route::post('/sheets/sync',     [GoogleSheetsController::class, 'sync'])->name('sheets.sync');
+        Route::post('/sheets/test',     [GoogleSheetsController::class, 'test'])->name('sheets.test');
     });
 });

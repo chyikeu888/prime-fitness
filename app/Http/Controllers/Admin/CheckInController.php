@@ -31,12 +31,17 @@ class CheckInController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'member_code' => 'required|string|exists:members,member_code',
-        ], [
-            'member_code.exists' => 'Kode member tidak ditemukan.',
+            'member_code' => 'required|string',
         ]);
 
-        $member = Member::where('member_code', $request->member_code)->firstOrFail();
+        $code = trim((string) $request->member_code);
+        $member = Member::where('member_code', $code)
+            ->orWhere('sheet_member_no', $code)
+            ->first();
+
+        if (!$member) {
+            return back()->withErrors(['member_code' => 'Kode / No. Member tidak ditemukan.'])->withInput();
+        }
         $status = in_array($member->status, ['active', 'expiring']) ? 'allowed' : 'blocked';
 
         CheckIn::create([

@@ -20,6 +20,7 @@ class MemberManageController extends Controller
             $query->where(function ($q) use ($search) {
                 $q->where('full_name', 'like', "%$search%")
                   ->orWhere('member_code', 'like', "%$search%")
+                  ->orWhere('sheet_member_no', 'like', "%$search%")
                   ->orWhere('email', 'like', "%$search%")
                   ->orWhere('phone', 'like', "%$search%");
             });
@@ -105,18 +106,20 @@ class MemberManageController extends Controller
     {
         $data = $request->validate([
             'full_name'      => 'required|string|max:255',
-            'phone'          => 'required|string|max:20',
+            'phone'          => 'nullable|string|max:20',
             'email'          => 'nullable|email|unique:members,email,' . $member->id,
             'category'       => 'required|in:student,general',
             'plan_id'        => 'required|exists:membership_plans,id',
-            'start_date'     => 'required|date',
-            'end_date'       => 'required|date|after_or_equal:start_date',
+            'start_date'     => 'nullable|date',
+            'end_date'       => 'required|date',
             'status'         => 'required|in:active,expiring,expired,pending',
             'payment_status' => 'required|in:paid,unpaid',
             'notes'          => 'nullable|string',
             'birth_date'     => 'nullable|date',
             'address'        => 'nullable|string',
         ]);
+
+        $data['phone'] = $data['phone'] ?? '';
 
         $member->update($data);
         return redirect()->route('admin.members.show', $member)
