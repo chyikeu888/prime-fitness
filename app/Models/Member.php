@@ -12,6 +12,8 @@ class Member extends Authenticatable
 {
     use Notifiable;
 
+    protected $table = 'members';
+
     protected $fillable = [
         'member_code',
         'full_name',
@@ -40,7 +42,13 @@ class Member extends Authenticatable
         'end_date' => 'date',
         'birth_date' => 'date',
         'last_reminder_at' => 'date',
+        'password' => 'hashed',
     ];
+
+    public function getRoleAttribute(): string
+    {
+        return 'member';
+    }
 
     public function plan(): BelongsTo
     {

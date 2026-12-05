@@ -12,8 +12,9 @@ class MemberAuthenticate
     {
         if (!Auth::guard('member')->check()) {
             return redirect()->route('login')
-                ->with('error', 'Silakan login untuk mengakses halaman ini.');
+                ->with('error', 'Silakan login sebagai member untuk mengakses halaman ini.');
         }
+
         return $next($request);
     }
 }

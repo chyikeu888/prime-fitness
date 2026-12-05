@@ -2,9 +2,8 @@
 
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\MemberController;
-use App\Http\Controllers\Auth\MemberLoginController;
 use App\Http\Controllers\Auth\MemberRegisterController;
-use App\Http\Controllers\Auth\AdminLoginController;
+use App\Http\Controllers\Auth\UnifiedLoginController;
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\MemberManageController;
 use App\Http\Controllers\Admin\PaymentController;
@@ -18,12 +17,12 @@ use Illuminate\Support\Facades\Route;
 // ─── Public ──────────────────────────────────────────────────────────────────
 Route::get('/', [HomeController::class, 'index'])->name('home');
 
-// ─── Member Auth (Terpisah sesuai Figma) ──────────────────────────────────────
-Route::get('/login',     [MemberLoginController::class, 'showForm'])->name('login');
-Route::post('/login',    [MemberLoginController::class, 'login']);
-Route::match(['get', 'post'], '/logout', [MemberLoginController::class, 'logout'])->name('logout');
+// ─── Unified Auth (Satu Halaman Login untuk Admin & Member) ──────────────────
+Route::get('/login',  [UnifiedLoginController::class, 'showForm'])->name('login');
+Route::post('/login', [UnifiedLoginController::class, 'login']);
+Route::match(['get', 'post'], '/logout', [UnifiedLoginController::class, 'logout'])->name('logout');
 
-// Pendaftaran hanya untuk Member (Admin tidak bisa daftar)
+// Pendaftaran akun hanya untuk Member
 Route::get('/register',  [MemberRegisterController::class, 'showForm'])->name('register');
 Route::post('/register', [MemberRegisterController::class, 'register']);
 
@@ -32,14 +31,10 @@ Route::middleware(MemberAuthenticate::class)->group(function () {
     Route::get('/dashboard', [MemberController::class, 'dashboard'])->name('member.dashboard');
 });
 
-// ─── Admin Auth & Area (Terpisah di /admin/login) ─────────────────────────────
+// ─── Admin Area (Protected) ──────────────────────────────────────────────────
 Route::prefix('admin')->name('admin.')->group(function () {
-    // Halaman Login Khusus Admin
-    Route::get('/login',  [AdminLoginController::class, 'showForm'])->name('login');
-    Route::post('/login', [AdminLoginController::class, 'login']);
-    Route::match(['get', 'post'], '/logout', [AdminLoginController::class, 'logout'])->name('logout');
+    Route::match(['get', 'post'], '/logout', [UnifiedLoginController::class, 'logout'])->name('logout');
 
-    // Admin protected routes
     Route::middleware(AdminAuthenticate::class)->group(function () {
         Route::get('/dashboard', [AdminDashboardController::class, 'index'])->name('dashboard');
 
@@ -54,9 +49,9 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/members/{member}/checkin', [MemberManageController::class, 'checkin'])->name('members.checkin');
 
         // Payments
-        Route::get('/payments',         [PaymentController::class, 'index'])->name('payments.index');
-        Route::get('/payments/create',  [PaymentController::class, 'create'])->name('payments.create');
-        Route::post('/payments',        [PaymentController::class, 'store'])->name('payments.store');
+        Route::get('/payments',              [PaymentController::class, 'index'])->name('payments.index');
+        Route::get('/payments/create',       [PaymentController::class, 'create'])->name('payments.create');
+        Route::post('/payments',             [PaymentController::class, 'store'])->name('payments.store');
         Route::delete('/payments/{payment}', [PaymentController::class, 'destroy'])->name('payments.destroy');
 
         // Check-ins
@@ -64,15 +59,15 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/check-ins', [CheckInController::class, 'store'])->name('checkins.store');
 
         // Plans
-        Route::get('/plans',              [MembershipPlanController::class, 'index'])->name('plans.index');
-        Route::post('/plans',             [MembershipPlanController::class, 'store'])->name('plans.store');
-        Route::put('/plans/{plan}',       [MembershipPlanController::class, 'update'])->name('plans.update');
-        Route::delete('/plans/{plan}',    [MembershipPlanController::class, 'destroy'])->name('plans.destroy');
+        Route::get('/plans',           [MembershipPlanController::class, 'index'])->name('plans.index');
+        Route::post('/plans',          [MembershipPlanController::class, 'store'])->name('plans.store');
+        Route::put('/plans/{plan}',    [MembershipPlanController::class, 'update'])->name('plans.update');
+        Route::delete('/plans/{plan}', [MembershipPlanController::class, 'destroy'])->name('plans.destroy');
 
         // Reminders
-        Route::get('/reminders',                    [RenewalReminderController::class, 'index'])->name('reminders.index');
-        Route::post('/reminders',                   [RenewalReminderController::class, 'store'])->name('reminders.store');
-        Route::patch('/reminders/{reminder}/sent',  [RenewalReminderController::class, 'markSent'])->name('reminders.sent');
-        Route::delete('/reminders/{reminder}',      [RenewalReminderController::class, 'destroy'])->name('reminders.destroy');
+        Route::get('/reminders',                   [RenewalReminderController::class, 'index'])->name('reminders.index');
+        Route::post('/reminders',                  [RenewalReminderController::class, 'store'])->name('reminders.store');
+        Route::patch('/reminders/{reminder}/sent', [RenewalReminderController::class, 'markSent'])->name('reminders.sent');
+        Route::delete('/reminders/{reminder}',     [RenewalReminderController::class, 'destroy'])->name('reminders.destroy');
     });
 });

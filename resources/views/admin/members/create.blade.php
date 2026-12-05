@@ -78,6 +78,6 @@
         <button type="submit" class="btn btn-cyan">Simpan Member</button>
         <a href="{{ route('admin.members.index') }}" class="btn btn-outline">Batal</a>
     </div>
-    <p style="color:var(--muted);font-size:10px;">* Password default member: <strong style="color:var(--cyan);">prime123</strong> (member bisa ubah setelah login)</p>
+    <p style="color:var(--muted);font-size:10px;">* Password acak sementara akan dibuat otomatis setelah member disimpan.</p>
 </form>
 @endsection

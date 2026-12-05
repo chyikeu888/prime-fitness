@@ -9,6 +9,8 @@ class Admin extends Authenticatable
 {
     use Notifiable;
 
+    protected $table = 'admins';
+
     protected $fillable = [
         'name',
         'email',
@@ -19,4 +21,13 @@ class Admin extends Authenticatable
         'password',
         'remember_token',
     ];
+
+    protected $casts = [
+        'password' => 'hashed',
+    ];
+
+    public function getRoleAttribute(): string
+    {
+        return 'admin';
+    }
 }

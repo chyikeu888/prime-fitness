@@ -9,6 +9,7 @@ use App\Models\Payment;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 
 class MemberManageController extends Controller
 {
@@ -63,9 +64,11 @@ class MemberManageController extends Controller
         elseif ($days <= 7) $status = 'expiring';
         else $status = 'active';
 
+        $temporaryPassword = Str::password(10, symbols: false);
+
         $member = Member::create(array_merge($data, [
             'member_code' => Member::generateMemberCode(),
-            'password'    => Hash::make('prime123'),
+            'password'    => Hash::make($temporaryPassword),
             'end_date'    => $end->toDateString(),
             'status'      => $status,
         ]));
@@ -86,7 +89,7 @@ class MemberManageController extends Controller
         }
 
         return redirect()->route('admin.members.show', $member)
-            ->with('success', "Member {$member->full_name} berhasil ditambahkan. Password default: prime123");
+            ->with('success', "Member {$member->full_name} berhasil ditambahkan. Password sementara: {$temporaryPassword}");
     }
 
     public function show(Member $member)

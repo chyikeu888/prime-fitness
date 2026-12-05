@@ -17,7 +17,7 @@
             </div>
             <div>
                 <h1>SELAMAT<br><span>DATANG</span><br>KEMBALI</h1>
-                <p>Masuk ke akun member kamu dan pantau progress membership Prime Fitness Studio.</p>
+                <p>Masuk ke akun Prime Fitness Studio kamu untuk melanjutkan aktivitas dan pengelolaan studio.</p>
             </div>
             <small>PRIME FITNESS STUDIO &copy; {{ date('Y') }}</small>
         </div>
@@ -32,9 +32,9 @@
             </button>
 
             <div class="login-heading">
-                <div class="section-label">Member Login</div>
+                <div class="section-label">Akses Akun</div>
                 <h2>MASUK</h2>
-                <p>Gunakan email dan kata sandi yang kamu daftarkan.</p>
+                <p>Gunakan email dan kata sandi akun kamu.</p>
             </div>
 
             @if(session('error'))

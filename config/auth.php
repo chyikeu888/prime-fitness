@@ -3,8 +3,8 @@
 return [
 
     'defaults' => [
-        'guard' => env('AUTH_GUARD', 'web'),
-        'passwords' => env('AUTH_PASSWORD_BROKER', 'users'),
+        'guard' => env('AUTH_GUARD', 'member'),
+        'passwords' => env('AUTH_PASSWORD_BROKER', 'members'),
     ],
 
     'guards' => [
@@ -46,6 +46,12 @@ return [
         ],
         'members' => [
             'provider' => 'members',
+            'table' => 'password_reset_tokens',
+            'expire' => 60,
+            'throttle' => 60,
+        ],
+        'admins' => [
+            'provider' => 'admins',
             'table' => 'password_reset_tokens',
             'expire' => 60,
             'throttle' => 60,
