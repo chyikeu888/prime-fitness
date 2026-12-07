@@ -13,19 +13,27 @@
         </a>
         <nav>
             <a href="{{ route('member.dashboard') }}" class="active">Beranda</a>
+            <a href="{{ route('member.profile') }}">Profil</a>
         </nav>
         <div class="member-account">
-            <div class="member-avatar">{{ $member->initials }}</div>
-            <div>
-                <strong>{{ $member->full_name }}</strong>
-                <small>{{ $member->member_code }}</small>
-            </div>
+            <a href="{{ route('member.profile') }}" class="member-account-link" title="Lihat Profil Member">
+                <div class="member-avatar">{{ $member->initials }}</div>
+                <div>
+                    <strong>{{ $member->full_name }}</strong>
+                    <small>{{ $member->member_code }}</small>
+                </div>
+            </a>
             <form method="POST" action="{{ route('logout') }}" style="display:inline;">
                 @csrf
                 <button type="submit" class="member-account button">Keluar</button>
             </form>
         </div>
     </header>
+
+    <div class="member-mobile-nav container">
+        <a href="{{ route('member.dashboard') }}" class="active">Beranda</a>
+        <a href="{{ route('member.profile') }}">Profil</a>
+    </div>
 
     {{-- Main Content --}}
     <div class="container member-main">

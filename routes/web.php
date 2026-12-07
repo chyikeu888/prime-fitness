@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\GoogleSheetsController;
 use App\Http\Controllers\MemberController;
 use App\Http\Controllers\Auth\MemberRegisterController;
 use App\Http\Controllers\Auth\UnifiedLoginController;
@@ -16,6 +17,7 @@ use Illuminate\Support\Facades\Route;
 
 // ─── Public ──────────────────────────────────────────────────────────────────
 Route::get('/', [HomeController::class, 'index'])->name('home');
+Route::get('/google-sheets', [GoogleSheetsController::class, 'index'])->name('google-sheets.index');
 
 // ─── Unified Auth (Satu Halaman Login untuk Admin & Member) ──────────────────
 Route::get('/login',  [UnifiedLoginController::class, 'showForm'])->name('login');
@@ -29,6 +31,8 @@ Route::post('/register', [MemberRegisterController::class, 'register']);
 // ─── Member Area (Protected) ─────────────────────────────────────────────────
 Route::middleware(MemberAuthenticate::class)->group(function () {
     Route::get('/dashboard', [MemberController::class, 'dashboard'])->name('member.dashboard');
+    Route::get('/profile', [MemberController::class, 'profile'])->name('member.profile');
+    Route::put('/profile', [MemberController::class, 'updateProfile'])->name('member.profile.update');
 });
 
 // ─── Admin Area (Protected) ──────────────────────────────────────────────────
