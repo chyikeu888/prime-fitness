@@ -177,7 +177,209 @@
             </article>
         </div>
 
+        {{-- Section Rekomendasi Workout --}}
+        <section id="rekomendasi-workout" class="workout-section">
+            <div class="workout-hero">
+                <div class="workout-badge">
+                    <i></i>
+                    <span>Rekomendasi Personal</span>
+                </div>
+                <h1>REKOMENDASI <span>WORKOUT</span></h1>
+                <p>Latihan yang cocok dengan preferensi dan level kamu.</p>
+            </div>
+
+            {{-- Panel Filter: Sesuaikan Latihanmu --}}
+            <div class="workout-filter-panel">
+                <div class="workout-filter-title">SESUAIKAN LATIHANMU</div>
+                <form method="GET" action="{{ route('member.dashboard') }}#rekomendasi-workout" class="workout-filter-form">
+                    <div class="workout-filter-fields">
+                        <div class="workout-field">
+                            <label for="filterMuscle">TARGET OTOT</label>
+                            <div class="workout-select-wrap">
+                                <select id="filterMuscle" name="muscle">
+                                    @foreach([
+                                        'Chest'     => 'Dada (Chest)',
+                                        'Back'      => 'Punggung (Back)',
+                                        'Legs'      => 'Kaki (Legs)',
+                                        'Shoulders' => 'Bahu (Shoulders)',
+                                        'Arms'      => 'Lengan (Arms)',
+                                    ] as $val => $label)
+                                        <option value="{{ $val }}" {{ $muscle === $val ? 'selected' : '' }}>{{ $label }}</option>
+                                    @endforeach
+                                </select>
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                            </div>
+                        </div>
+
+                        <div class="workout-field">
+                            <label for="filterLevel">LEVEL</label>
+                            <div class="workout-select-wrap">
+                                <select id="filterLevel" name="level">
+                                    @foreach([
+                                        'Beginner'     => 'Pemula (Beginner)',
+                                        'Intermediate' => 'Menengah (Intermediate)',
+                                        'Advanced'     => 'Lanjutan (Advanced)',
+                                    ] as $val => $label)
+                                        <option value="{{ $val }}" {{ $level === $val ? 'selected' : '' }}>{{ $label }}</option>
+                                    @endforeach
+                                </select>
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                            </div>
+                        </div>
+
+                        <div class="workout-field">
+                            <label for="filterEquipment">PERALATAN</label>
+                            <div class="workout-select-wrap">
+                                <select id="filterEquipment" name="equipment">
+                                    @foreach([
+                                        'Dumbbell'   => 'Dumbbell',
+                                        'Barbell'    => 'Barbell',
+                                        'Machine'    => 'Machine',
+                                        'Bodyweight' => 'Bodyweight',
+                                    ] as $val => $label)
+                                        <option value="{{ $val }}" {{ $equipment === $val ? 'selected' : '' }}>{{ $label }}</option>
+                                    @endforeach
+                                </select>
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                            </div>
+                        </div>
+
+                        <div class="workout-field">
+                            <label for="filterType">JENIS LATIHAN</label>
+                            <div class="workout-select-wrap">
+                                <select id="filterType" name="type">
+                                    @foreach([
+                                        'Strength'    => 'Strength',
+                                        'Hypertrophy' => 'Hypertrophy',
+                                        'Cardio'      => 'Cardio',
+                                    ] as $val => $label)
+                                        <option value="{{ $val }}" {{ $type === $val ? 'selected' : '' }}>{{ $label }}</option>
+                                    @endforeach
+                                </select>
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="workout-filter-action">
+                        <button type="submit" class="angle-btn workout-search-btn">
+                            <span>Cari Rekomendasi</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            {{-- Hasil: Latihan Untuk Kamu --}}
+            <div class="workout-results">
+                <div class="workout-results-head">
+                    <h2>LATIHAN <span>UNTUK KAMU</span></h2>
+                    <p>{{ count($workouts) }} rekomendasi berdasarkan pilihanmu.</p>
+                </div>
+
+                <div class="workout-list">
+                    @foreach($workouts as $workout)
+                    <article class="workout-card" data-workout-id="{{ $workout['id'] }}">
+                        <div class="workout-thumb" aria-hidden="true">
+                            @if($workout['pose'] === 'bench-press')
+                            <svg viewBox="0 0 160 90" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <rect x="34" y="54" width="92" height="10" rx="3" fill="#202a37"/>
+                                <rect x="44" y="64" width="6" height="16" rx="2" fill="#171f29"/>
+                                <rect x="110" y="64" width="6" height="16" rx="2" fill="#171f29"/>
+                                <ellipse cx="80" cy="49" rx="28" ry="8" fill="#cbd5e1"/>
+                                <circle cx="80" cy="37" r="7" fill="#e2e8f0"/>
+                                <path d="M58 51 L48 75 M102 51 L112 75" stroke="#94a3b8" stroke-width="6" stroke-linecap="round"/>
+                                <path d="M64 46 L58 22 M96 46 L102 22" stroke="#e2e8f0" stroke-width="5.5" stroke-linecap="round"/>
+                                <rect x="48" y="16" width="20" height="5" rx="2" fill="#64748b"/>
+                                <rect x="50" y="13" width="4" height="11" rx="1.5" fill="#94a3b8"/>
+                                <rect x="62" y="13" width="4" height="11" rx="1.5" fill="#94a3b8"/>
+                                <rect x="92" y="16" width="20" height="5" rx="2" fill="#64748b"/>
+                                <rect x="94" y="13" width="4" height="11" rx="1.5" fill="#94a3b8"/>
+                                <rect x="106" y="13" width="4" height="11" rx="1.5" fill="#94a3b8"/>
+                            </svg>
+                            @elseif($workout['pose'] === 'incline-press')
+                            <svg viewBox="0 0 160 90" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <path d="M40 66 L96 42 L100 50 L44 74 Z" fill="#202a37"/>
+                                <rect x="96" y="54" width="28" height="8" rx="3" fill="#202a37"/>
+                                <rect x="48" y="68" width="6" height="12" rx="2" fill="#171f29"/>
+                                <rect x="112" y="62" width="6" height="18" rx="2" fill="#171f29"/>
+                                <path d="M56 54 L90 38" stroke="#cbd5e1" stroke-width="11" stroke-linecap="round"/>
+                                <circle cx="96" cy="29" r="7" fill="#e2e8f0"/>
+                                <path d="M56 55 L42 75 M64 58 L54 78" stroke="#94a3b8" stroke-width="6" stroke-linecap="round"/>
+                                <path d="M84 40 L74 19 M92 42 L106 19" stroke="#e2e8f0" stroke-width="5.5" stroke-linecap="round"/>
+                                <rect x="64" y="14" width="20" height="5" rx="2" fill="#64748b"/>
+                                <rect x="66" y="11" width="4" height="11" rx="1.5" fill="#94a3b8"/>
+                                <rect x="78" y="11" width="4" height="11" rx="1.5" fill="#94a3b8"/>
+                                <rect x="96" y="14" width="20" height="5" rx="2" fill="#64748b"/>
+                                <rect x="98" y="11" width="4" height="11" rx="1.5" fill="#94a3b8"/>
+                                <rect x="110" y="11" width="4" height="11" rx="1.5" fill="#94a3b8"/>
+                            </svg>
+                            @else
+                            <svg viewBox="0 0 160 90" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <rect x="34" y="54" width="92" height="10" rx="3" fill="#202a37"/>
+                                <rect x="44" y="64" width="6" height="16" rx="2" fill="#171f29"/>
+                                <rect x="110" y="64" width="6" height="16" rx="2" fill="#171f29"/>
+                                <ellipse cx="80" cy="49" rx="26" ry="8" fill="#cbd5e1"/>
+                                <circle cx="80" cy="36" r="7" fill="#e2e8f0"/>
+                                <path d="M58 51 L48 75 M102 51 L112 75" stroke="#94a3b8" stroke-width="6" stroke-linecap="round"/>
+                                <path d="M62 46 Q42 36 30 28 M98 46 Q118 36 130 28" stroke="#e2e8f0" stroke-width="5.5" stroke-linecap="round"/>
+                                <rect x="20" y="24" width="18" height="5" rx="2" fill="#64748b" transform="rotate(-15 29 26)"/>
+                                <rect x="122" y="24" width="18" height="5" rx="2" fill="#64748b" transform="rotate(15 131 26)"/>
+                            </svg>
+                            @endif
+                        </div>
+
+                        <div class="workout-info">
+                            <h3>{{ $workout['name'] }}</h3>
+                            <div class="workout-meta">
+                                <span>{{ strtoupper($workout['muscle']) }}</span>
+                                <i></i>
+                                <span>{{ strtoupper($workout['level']) }}</span>
+                                <i></i>
+                                <span>{{ strtoupper($workout['equipment']) }}</span>
+                            </div>
+                        </div>
+
+                        <div class="workout-target-wrap">
+                            <label class="workout-target-pill">
+                                <input type="checkbox" class="workout-check-input">
+                                <span class="workout-check-box">
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg>
+                                </span>
+                                <span class="workout-target-text">{{ $workout['target'] }}</span>
+                            </label>
+                        </div>
+                    </article>
+                    @endforeach
+                </div>
+
+                {{-- Footer Tip --}}
+                <div class="workout-tip">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="9"/>
+                        <path d="M12 11v5"/>
+                        <circle cx="12" cy="8" r="0.7" fill="currentColor"/>
+                    </svg>
+                    <span>Centang latihan setelah selesai dilakukan.</span>
+                </div>
+            </div>
+        </section>
+
     </div>
 </main>
 </div>
 @endsection
+
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('.workout-check-input').forEach(function (checkbox) {
+        checkbox.addEventListener('change', function () {
+            const card = this.closest('.workout-card');
+            if (card) {
+                card.classList.toggle('is-completed', this.checked);
+            }
+        });
+    });
+});
+</script>
+@endpush

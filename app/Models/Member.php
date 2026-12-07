@@ -119,8 +119,14 @@ class Member extends Authenticatable
     public static function generateMemberCode(): string
     {
         $year = now()->year;
-        $last = static::whereYear('created_at', $year)->max('id') ?? 0;
-        return 'PRM-' . $year . '-' . str_pad($last + 1, 4, '0', STR_PAD_LEFT);
+        $seq = (int) (static::max('id') ?? 0) + 1;
+
+        do {
+            $code = 'PRM-' . $year . '-' . str_pad($seq, 4, '0', STR_PAD_LEFT);
+            $seq++;
+        } while (static::where('member_code', $code)->exists());
+
+        return $code;
     }
 
     public function getInitialsAttribute(): string

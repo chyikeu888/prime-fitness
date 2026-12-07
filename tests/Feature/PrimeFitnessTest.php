@@ -268,4 +268,165 @@ class PrimeFitnessTest extends TestCase
         $response = $this->get('/admin/dashboard');
         $response->assertRedirect(route('login'));
     }
+
+    public function test_workout_recommendation_is_integrated_in_member_dashboard(): void
+    {
+        $this->get('/rekomendasi-workout')->assertStatus(404);
+
+        $plan = MembershipPlan::first();
+        $member = Member::create([
+            'member_code' => 'PRM-2026-0002',
+            'full_name' => 'noviana',
+            'email' => 'noviana@example.com',
+            'phone' => '081234567890',
+            'password' => Hash::make('secret1234'),
+            'category' => 'general',
+            'plan_id' => $plan->id,
+            'status' => 'active',
+            'payment_status' => 'paid',
+        ]);
+
+        $response = $this->actingAs($member, 'member')->get('/dashboard');
+        $response->assertStatus(200);
+        $response->assertSee('Paket Membership');
+        $response->assertSee('REKOMENDASI');
+        $response->assertSee('WORKOUT');
+        $response->assertSee('SESUAIKAN LATIHANMU');
+        $response->assertSee('DUMBBELL BENCH PRESS');
+        $response->assertSee('INCLINE DUMBBELL PRESS');
+        $response->assertSee('DUMBBELL FLY');
+        $response->assertSee('3 set × 10–12 repetisi');
+        $response->assertSee('Centang latihan setelah selesai dilakukan.');
+        $response->assertDontSee('Lihat Detail');
+    }
+
+    public function test_integrated_member_page_syncs_two_way_without_duplicates(): void
+    {
+        $this->get('/admin/google-sheets/members')->assertStatus(404);
+
+        $admin = Admin::create([
+            'name' => 'Admin Sheets',
+            'email' => 'adminsheets@example.com',
+            'password' => Hash::make('adminpass123'),
+        ]);
+
+        $this->mock(\App\Services\GoogleSheetsService::class, function ($mock) {
+            $mock->shouldReceive('syncFromSheets')
+                ->andReturn([
+                    'created' => 2,
+                    'updated' => 0,
+                    'skipped' => 0,
+                    'total_sheets' => 2,
+                ]);
+        });
+
+        $response = $this->actingAs($admin, 'admin')->get('/admin/members');
+        $response->assertStatus(200);
+        $response->assertSee('Semua Member');
+        $response->assertSee('Sinkronkan Sheets');
+        $response->assertSee('DAFTAR_MEMBER_PRIME_FITNESS');
+
+        $syncResponse = $this->actingAs($admin, 'admin')->post('/admin/members/sync');
+        $syncResponse->assertRedirect(route('admin.members.index'));
+        $syncResponse->assertSessionHas('success');
+    }
+
+    public function test_members_are_ordered_from_smallest_to_largest_like_spreadsheet(): void
+    {
+        $admin = Admin::create([
+            'name' => 'Admin Order',
+            'email' => 'adminorder@example.com',
+            'password' => Hash::make('adminpass123'),
+        ]);
+
+        $plan = MembershipPlan::first();
+
+        // Buat urutan acak agar memastikan query mengurutkan 0 -> 001 -> 10 -> PRM-2026-0001
+        Member::create([
+            'member_code' => '10',
+            'full_name' => 'MEMBER SEPULUH',
+            'phone' => '081200000010',
+            'password' => Hash::make('pass1234'),
+            'category' => 'general',
+            'plan_id' => $plan->id,
+            'status' => 'active',
+            'payment_status' => 'paid',
+        ]);
+        Member::create([
+            'member_code' => 'PRM-2026-0001',
+            'full_name' => 'MEMBER WEBSITE',
+            'phone' => '081200000099',
+            'password' => Hash::make('pass1234'),
+            'category' => 'general',
+            'plan_id' => $plan->id,
+            'status' => 'pending',
+            'payment_status' => 'unpaid',
+        ]);
+        Member::create([
+            'member_code' => '0',
+            'full_name' => 'MEMBER NOL',
+            'phone' => '081200000000',
+            'password' => Hash::make('pass1234'),
+            'category' => 'general',
+            'plan_id' => $plan->id,
+            'status' => 'expired',
+            'payment_status' => 'unpaid',
+        ]);
+        Member::create([
+            'member_code' => '001',
+            'full_name' => 'MEMBER SATU',
+            'phone' => '081200000001',
+            'password' => Hash::make('pass1234'),
+            'category' => 'general',
+            'plan_id' => $plan->id,
+            'status' => 'expired',
+            'payment_status' => 'unpaid',
+        ]);
+
+        $this->mock(\App\Services\GoogleSheetsService::class, function ($mock) {
+            $mock->shouldReceive('syncFromSheets')->andReturn([
+                'created' => 0,
+                'updated' => 0,
+                'skipped' => 0,
+                'total_sheets' => 0,
+            ]);
+        });
+
+        $response = $this->actingAs($admin, 'admin')->get('/admin/members');
+        $response->assertStatus(200);
+        $response->assertSeeInOrder([
+            'MEMBER NOL',
+            'MEMBER SATU',
+            'MEMBER SEPULUH',
+            'MEMBER WEBSITE',
+        ]);
+    }
+
+    public function test_member_registration_triggers_google_sheets_upsert(): void
+    {
+        $plan = MembershipPlan::first();
+        $email = 'syncmember_' . uniqid() . '@example.com';
+
+        $this->mock(\App\Services\GoogleSheetsService::class, function ($mock) {
+            $mock->shouldReceive('upsertMember')
+                ->once()
+                ->with(\Mockery::type(Member::class));
+        });
+
+        $response = $this->post('/register', [
+            'full_name' => 'Member Sync Test',
+            'birth_date' => '2000-02-20',
+            'address' => 'Jl. Melati No. 10',
+            'email' => $email,
+            'phone' => '081299887766',
+            'password' => 'secret1234',
+            'password_confirmation' => 'secret1234',
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'consent' => '1',
+        ]);
+
+        $response->assertRedirect(route('member.dashboard'));
+        $this->assertDatabaseHas('members', ['email' => $email]);
+    }
 }

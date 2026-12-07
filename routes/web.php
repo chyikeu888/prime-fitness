@@ -13,6 +13,7 @@ use App\Http\Controllers\Admin\RenewalReminderController;
 use App\Http\Middleware\AdminAuthenticate;
 use App\Http\Middleware\MemberAuthenticate;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\GoogleSheetsController;
 
 // ─── Public ──────────────────────────────────────────────────────────────────
 Route::get('/', [HomeController::class, 'index'])->name('home');
@@ -38,8 +39,9 @@ Route::prefix('admin')->name('admin.')->group(function () {
     Route::middleware(AdminAuthenticate::class)->group(function () {
         Route::get('/dashboard', [AdminDashboardController::class, 'index'])->name('dashboard');
 
-        // Members
+        // Members (terintegrasi dengan Google Sheets)
         Route::get('/members',                   [MemberManageController::class, 'index'])->name('members.index');
+        Route::post('/members/sync',             [MemberManageController::class, 'syncSheets'])->name('members.sync');
         Route::get('/members/create',            [MemberManageController::class, 'create'])->name('members.create');
         Route::post('/members',                  [MemberManageController::class, 'store'])->name('members.store');
         Route::get('/members/{member}',          [MemberManageController::class, 'show'])->name('members.show');
@@ -70,4 +72,10 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::patch('/reminders/{reminder}/sent', [RenewalReminderController::class, 'markSent'])->name('reminders.sent');
         Route::delete('/reminders/{reminder}',     [RenewalReminderController::class, 'destroy'])->name('reminders.destroy');
     });
+
+    Route::get('/test-google-sheets', [
+    GoogleSheetsController::class,
+    'test',
+]);
+
 });

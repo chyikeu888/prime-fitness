@@ -6,8 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Models\Member;
 use App\Models\MembershipPlan;
 use App\Models\Payment;
+use App\Services\GoogleSheetsService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 
 class PaymentController extends Controller
 {
@@ -62,6 +64,12 @@ class PaymentController extends Controller
             $member->payment_status = 'paid';
             $member->updateMembershipStatus();
             $member->save();
+
+            try {
+                app(GoogleSheetsService::class)->upsertMember($member->fresh());
+            } catch (\Throwable $e) {
+                Log::warning('Gagal memperbarui Google Sheets setelah pembayaran: ' . $e->getMessage());
+            }
         }
 
         return redirect()->route('admin.payments.index')

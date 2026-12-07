@@ -3,9 +3,27 @@
 
 @section('content')
 <div class="admin-section-header">
-    <h2>Semua Member</h2>
-    <a href="{{ route('admin.members.create') }}" class="btn btn-cyan">+ Tambah Member</a>
+    <div>
+        <h2>Semua Member</h2>
+        <div style="color:var(--muted);font-size:11px;margin-top:4px;">
+            Terintegrasi 2 arah dengan Google Sheets <strong style="color:var(--cyan);">DAFTAR_MEMBER_PRIME_FITNESS</strong>
+        </div>
+    </div>
+    <div style="display:flex;gap:10px;align-items:center;">
+        <form method="POST" action="{{ route('admin.members.sync') }}" style="display:inline;">
+            @csrf
+            <button type="submit" class="btn btn-outline">↻ Sinkronkan Sheets</button>
+        </form>
+        <a href="{{ route('admin.members.create') }}" class="btn btn-cyan">+ Tambah Member</a>
+    </div>
 </div>
+
+@if(!empty($syncWarning))
+<div class="flash flash-error">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4m0 4h.01"/></svg>
+    {{ $syncWarning }}
+</div>
+@endif
 
 <form method="GET" class="search-bar">
     <input type="text" name="search" placeholder="Cari nama, kode, email, HP..." value="{{ request('search') }}">

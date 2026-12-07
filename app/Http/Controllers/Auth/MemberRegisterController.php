@@ -6,9 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Models\Admin;
 use App\Models\Member;
 use App\Models\MembershipPlan;
+use App\Services\GoogleSheetsService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rules\Password;
 
 class MemberRegisterController extends Controller
@@ -79,6 +81,12 @@ class MemberRegisterController extends Controller
             'status'         => 'pending',
             'payment_status' => 'unpaid',
         ]);
+
+        try {
+            app(GoogleSheetsService::class)->upsertMember($member);
+        } catch (\Throwable $e) {
+            Log::warning('Gagal sinkronisasi member baru ke Google Sheets: ' . $e->getMessage());
+        }
 
         Auth::guard('member')->login($member);
 
