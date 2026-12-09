@@ -4,7 +4,7 @@ Pintu masuk mode admin:
 - model yakin butuh_admin (atau tombol klarifikasi Chat Admin): tiket dibuat dari pesan itu (F1);
 - tombol Chat Admin / perintah /admin: /handoff/start, pesan berikutnya menjadi isi tiket (F2);
 - member me-reply pesan pengingat: pesan itu langsung menjadi isi tiket.
-Mode admin berakhir saat member menekan Kembali ke asisten, admin menekan Tandai selesai,
+Mode admin berakhir saat member menekan Kembali ke Prima, admin menekan Tandai selesai,
 atau diam-diam setelah BATAS_DIAM_ADMIN_JAM tanpa pesan.
 """
 from datetime import datetime

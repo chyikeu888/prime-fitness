@@ -306,7 +306,7 @@ def handoff_start(body: UserIn):
 
 @app.post("/handoff/end")
 def handoff_end(body: AkhiriIn):
-    """Member menekan Kembali ke asisten (F4 ke member, K4 ke admin), atau admin menekan Tandai selesai (F5)."""
+    """Member menekan Kembali ke Prima (F4 ke member, K4 ke admin), atau admin menekan Tandai selesai (F5)."""
     if body.oleh == "member":
         if not body.user_id:
             return error(400, "INVALID_INPUT", "user_id wajib diisi.")

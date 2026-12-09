@@ -146,7 +146,7 @@ def test_tombol_bukan_keduanya(client, palsu_model):
 
 def test_menu_start_member_baru_lalu_lama(client):
     r = client.post("/menu", json={"user_id": "telegram:5", "pilihan": "start", "first_name": "Rina"}).json()
-    assert r["reply"].startswith("Halo, Kak Rina! 👋 Aku asisten virtual") and payloads(r) == MENU
+    assert r["reply"].startswith("Halo, Kak Rina! 👋 Aku Prima, asisten virtual Prime Fitness Studio.") and payloads(r) == MENU
     r = client.post("/menu", json={"user_id": "telegram:5", "pilihan": "start"}).json()
     assert r["reply"] == "Halo lagi, Kak Rina! Ada yang bisa aku bantu?" and payloads(r) == MENU
 

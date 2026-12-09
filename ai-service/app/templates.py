@@ -8,7 +8,7 @@ Konvensi:
 - Tombol adalah data {label, payload}. Awalan payload:
     menu:<pilihan>      tombol menu utama (info_gym, tips_kebugaran, cek_membership, chat_admin)
     intent:<intent>     tombol klarifikasi (kirim ulang pesan asli dengan intent_paksa)
-    admin:kembali       member kembali ke asisten
+    admin:kembali       member kembali ke Prima
     admin:selesai:<id>  admin menandai tiket selesai
     kontak:bagikan      minta nomor HP (di Telegram: tombol request_contact)
     url:<alamat>        tombol tautan
@@ -48,13 +48,13 @@ MENU = [
     tombol("Chat Admin", "menu:chat_admin"),
 ]
 TOMBOL_CHAT_ADMIN = tombol("Chat Admin", "menu:chat_admin")
-TOMBOL_KEMBALI = tombol("Kembali ke asisten", "admin:kembali")
+TOMBOL_KEMBALI = tombol("Kembali ke Prima", "admin:kembali")
 TOMBOL_BAGIKAN_HP = tombol("Bagikan nomor HP", "kontak:bagikan")
 
 # B2. Profil bot
-DESKRIPSI_BOT = ("Halo! Aku asisten virtual Prime Fitness Studio. Aku siap bantu soal info gym, "
+DESKRIPSI_BOT = ("Halo! Aku Prima, asisten virtual Prime Fitness Studio. Aku siap bantu soal info gym, "
                  "tips kebugaran, cek membership, sampai menghubungkan Kakak dengan admin.")
-BIO_SINGKAT = "Asisten virtual resmi Prime Fitness Studio"
+BIO_SINGKAT = "Prima, asisten virtual resmi Prime Fitness Studio"
 PERINTAH_BOT = [("start", "Mulai ulang"), ("menu", "Tampilkan menu"), ("admin", "Chat admin")]
 
 # B3. Saat tombol menu ditekan
@@ -74,7 +74,7 @@ TIPS_KEBUGARAN_MENU = (
 )
 
 # ---- C. Pembuka ----
-C1_MEMBER_BARU = ("Halo, Kak {nama}! 👋 Aku asisten virtual Prime Fitness Studio.\n"
+C1_MEMBER_BARU = ("Halo, Kak {nama}! 👋 Aku Prima, asisten virtual Prime Fitness Studio.\n"
                   "Ada yang bisa aku bantu? Ketik saja pertanyaannya, atau pilih di bawah.")
 C2_MEMBER_LAMA = "Halo lagi, Kak {nama}! Ada yang bisa aku bantu?"
 
@@ -118,7 +118,7 @@ F2_MINTA_PESAN = "Silakan tulis pesannya untuk admin, Kak. Nanti langsung aku te
 F2_DITERUSKAN = ("Sudah aku teruskan ke admin, Kak. Balasannya nanti muncul di sini. "
                  "Kalau ada tambahan, kirim saja, nanti ikut sampai ke admin.")
 F3_BALASAN_ADMIN = "**Admin Prime Fitness Studio:**\n{isi}"
-F4_KEMBALI = ("Siap! Sekarang Kakak ngobrol lagi dengan asisten. "
+F4_KEMBALI = ("Siap! Sekarang Kakak ngobrol lagi dengan Prima. "
               "Kalau admin membalas, pesannya tetap masuk ke sini ya.")
 F5_SELESAI = ("Percakapan dengan admin sudah selesai. Semoga terbantu, Kak {nama}! "
               "Kalau ada yang lain, chat aja di sini.")
@@ -186,7 +186,7 @@ K1_NOTIFIKASI = ("🔔 **Pesan baru dari member**\n"
                  "\n"
                  "Balas (reply) pesan ini untuk menjawab.")
 K2_LANJUTAN = "**{nama}:** \"{isi}\""
-K4_KEMBALI = "{nama} kembali ke asisten. Kalau Anda membalas, pesannya tetap akan diteruskan ke member."
+K4_KEMBALI = "{nama} kembali ke Prima. Kalau Anda membalas, pesannya tetap akan diteruskan ke member."
 K_MEMBERSHIP_AKTIF = "aktif s.d. {tanggal}"
 K_MEMBERSHIP_BERAKHIR = "berakhir sejak {tanggal}"
 K_MEMBERSHIP_BELUM = "belum terhubung"

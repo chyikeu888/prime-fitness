@@ -63,7 +63,7 @@ Kolom log tambahan: `intent_model`, `rute`, `pilihan_tombol` (pilihan tombol kla
 - Data member dibaca dari `MEMBER_PATH` (`.xlsx` simulasi di luar repo, atau `.json` format lama). File
   dibaca ulang otomatis saat berubah. **Jangan menyalin data member ke repo.**
 - `.env` dan `*.db` tidak boleh di-commit (sudah di `.gitignore`).
-- Mode admin berakhir saat member menekan Kembali ke asisten, admin menekan Tandai selesai, atau
+- Mode admin berakhir saat member menekan Kembali ke Prima, admin menekan Tandai selesai, atau
   diam-diam setelah `BATAS_DIAM_ADMIN_JAM` (bawaan 2 jam) tanpa pesan.
 
 ## Bot Telegram
@@ -80,7 +80,7 @@ Bot hanya menampilkan respons layanan AI (`reply` + `buttons`), jadi kanal lain 
 - Tombol klarifikasi mengirim ulang pesan asli dengan `intent_paksa`, lalu tombolnya dihapus.
 - Mode admin: pesan member (teks, foto, file) diteruskan ke admin (K1/K2). Admin cukup me-reply K1/K2;
   balasan sampai ke member sebagai F3 dan pesan admin diberi reaksi 👍 (Telegram tidak menyediakan reaksi ✓).
-  Tandai selesai mengirim F5; Kembali ke asisten mengirim F4 ke member dan K4 ke admin.
+  Tandai selesai mengirim F5; Kembali ke Prima mengirim F4 ke member dan K4 ke admin.
 - Reply member atas pesan pengingat langsung diteruskan ke admin (message_id pengingat disimpan backend).
 - Stiker, foto, suara, atau file di luar mode admin dijawab I3.
 - Saat bot mulai, daftar perintah, deskripsi, dan bio singkat diatur dari `GET /profil-bot`.
