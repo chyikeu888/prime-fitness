@@ -81,3 +81,20 @@ def test_hubungkan_akun_lewat_nomor(client):
     r = client.post("/chat", json={"user_id": "telegram:222", "text": "member aku sampai kapan ya?"}).json()
     assert r["sumber"] == "sistem" and "Siti" in r["reply"]
     assert client.post("/link-account", json={"user_id": "telegram:333", "no_hp": "08999"}).json()["linked"] is False
+
+
+def test_tindak_lanjut_balasan_admin(client, monkeypatch):
+    monkeypatch.setattr(llm, "jawab", lambda *a, **k: None)
+    r = client.post("/chat", json={"user_id": "telegram:333", "text": "AC di ruang latihan mati",
+                                   "intent_paksa": "keluhan"}).json()
+    assert r["action"] == "handoff_admin" and r["handoff_id"]
+    assert client.post("/handoff/notif", json={"handoff_id": r["handoff_id"], "admin_msg_id": 9001}).json()["ok"]
+    assert client.get("/handoff", params={"status": "Baru"}).json()[0]["log_id"] == r["handoff_id"]
+
+    b = client.post("/handoff/reply", json={"admin_msg_id": 9001, "text": "Siap kak, teknisi datang sore ini"})
+    assert b.json() == {"user_id": "telegram:333", "handoff_id": r["handoff_id"], "status": "Selesai"}
+    t = [x for x in client.get("/handoff").json() if x["log_id"] == r["handoff_id"]][0]
+    assert t["status"] == "Selesai" and "teknisi" in t["balasan_admin"]
+    assert client.get("/logs", params={"n": 1}).json()[0]["action"] == "admin_reply"
+    # reply ke pesan yang bukan notifikasi
+    assert client.post("/handoff/reply", json={"admin_msg_id": 1, "text": "halo"}).status_code == 404

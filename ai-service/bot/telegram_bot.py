@@ -110,10 +110,49 @@ async def kirim_ke_ai(update: Update, context: ContextTypes.DEFAULT_TYPE, teks: 
     await context.bot.send_message(chat.id, h["reply"], reply_markup=markup)
 
     if h["action"] == "handoff_admin" and ADMIN_CHAT_ID:
-        u = update.effective_user
-        await context.bot.send_message(
-            ADMIN_CHAT_ID,
-            f"🔔 [{h['intent']}] dari {u.full_name} (@{u.username or '-'}, chat {chat.id}):\n{teks}")
+        await kirim_notif_admin(update, context, h, teks)
+
+
+async def kirim_notif_admin(update: Update, context: ContextTypes.DEFAULT_TYPE, h: dict, teks: str):
+    """Notifikasi 🔔 ke admin. Admin cukup REPLY pesan ini, bot meneruskan balasannya ke member."""
+    u, chat = update.effective_user, update.effective_chat
+    tombol = []
+    if u.username:  # tanpa username, Telegram tidak menyediakan tautan chat ke akun itu
+        tombol.append(InlineKeyboardButton("💬 Buka chat", url=f"https://t.me/{u.username}"))
+    tombol.append(InlineKeyboardButton("✅ Tandai selesai", callback_data="selesai"))
+    m = await context.bot.send_message(
+        ADMIN_CHAT_ID,
+        f"🔔 [{h['intent']}] dari {u.full_name} (@{u.username or '-'}, chat {chat.id}):\n{teks}\n\n"
+        "↩️ Reply pesan ini untuk membalas lewat bot.",
+        reply_markup=InlineKeyboardMarkup([tombol]))
+    if h.get("handoff_id"):
+        await panggil("/handoff/notif", {"handoff_id": h["handoff_id"], "admin_msg_id": m.message_id})
+
+
+async def balasan_admin(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Admin me-reply notifikasi 🔔: teruskan ke member atas nama gym, status jadi Selesai."""
+    asal = update.message.reply_to_message
+    h = await panggil("/handoff/reply", {"admin_msg_id": asal.message_id, "text": update.message.text})
+    if not h or "user_id" not in h:
+        await update.message.reply_text((h or {}).get("error", {}).get("message", GANGGUAN)
+                                        + "\nUntuk membalas member, reply pesan notifikasi 🔔.")
+        return
+    chat_member = h["user_id"].split(":", 1)[1]
+    try:
+        await context.bot.send_message(chat_member, f"💬 Balasan dari admin Prime Fitness Studio:\n{update.message.text}")
+    except Exception as e:
+        log.warning("Balasan admin ke %s gagal: %s", chat_member, e)
+        await update.message.reply_text("Balasan tercatat, tapi gagal terkirim ke member (mungkin bot diblokir).")
+        return
+    await update.message.reply_text("✅ Terkirim ke member. Status: Selesai.")
+
+
+async def klik_selesai(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    q = update.callback_query
+    h = await panggil("/handoff/reply", {"admin_msg_id": q.message.message_id})
+    await q.answer("Ditandai selesai ✅" if h and "user_id" in h else "Gagal menandai.")
+    if h and "user_id" in h:
+        await q.edit_message_text(q.message.text + "\n\n✅ Selesai", reply_markup=None)
 
 
 async def terima_teks(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -174,8 +213,12 @@ def buat_app() -> Application:
     app.add_handler(CommandHandler("menu", start))
     app.add_handler(CommandHandler("id", cmd_id))
     app.add_handler(MessageHandler(filters.CONTACT, terima_kontak))
+    if ADMIN_CHAT_ID:  # reply admin ke notifikasi 🔔 (didaftarkan sebelum handler teks umum)
+        app.add_handler(MessageHandler(filters.Chat(int(ADMIN_CHAT_ID)) & filters.REPLY & filters.TEXT
+                                       & ~filters.COMMAND, balasan_admin))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, terima_teks))
     app.add_handler(CommandHandler("cek_pengingat", cmd_cek_pengingat))
+    app.add_handler(CallbackQueryHandler(klik_selesai, pattern="^selesai$"))
     app.add_handler(CallbackQueryHandler(klik_klarifikasi))
     # Pengingat otomatis setiap hari pukul 09.00 WIB (selama bot berjalan)
     app.job_queue.run_daily(job_pengingat, time=jam(9, 0, tzinfo=ZoneInfo("Asia/Jakarta")))

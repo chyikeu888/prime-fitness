@@ -46,6 +46,12 @@ def muat(db_path: str) -> pd.DataFrame:
         return pd.DataFrame()
     with sqlite3.connect(db_path) as con:
         df = pd.read_sql("SELECT * FROM log_percakapan", con)
+        try:
+            tl = pd.read_sql("SELECT log_id AS id, status, balasan_admin FROM tindak_lanjut", con)
+        except Exception:  # database lama tanpa tabel tindak_lanjut
+            tl = pd.DataFrame(columns=["id", "status", "balasan_admin"])
+    df = df.merge(tl, on="id", how="left")
+    df.loc[df["action"].eq("handoff_admin") & df["status"].isna(), "status"] = "Baru"
     df["waktu"] = pd.to_datetime(df["waktu"])
     df["tanggal"] = df["waktu"].dt.date
     return df
@@ -84,7 +90,7 @@ if not pakai_demo:
 if ada_demo and pakai_demo:
     st.caption("⚠️ Termasuk data DEMO (simulasi), bukan percakapan asli.")
 
-chat = df[df["action"] != "reminder"]
+chat = df[~df["action"].isin(["reminder", "admin_reply"])]
 pengingat = df[df["action"] == "reminder"]
 
 # ---- Angka utama ----
@@ -129,8 +135,10 @@ st.altair_chart(garis, width="stretch")
 t1, t2 = st.columns(2)
 with t1:
     st.subheader("Perlu ditindaklanjuti admin")
-    tl = chat[chat["action"] == "handoff_admin"].sort_values("waktu", ascending=False)
-    st.dataframe(tl[["waktu", "intent", "user_id", "pesan"]].rename(columns=str.capitalize),
+    tl = chat[chat["action"] == "handoff_admin"].sort_values(["status", "waktu"], ascending=[True, False])
+    st.caption(f"Baru: {int(tl['status'].eq('Baru').sum())} · Selesai: {int(tl['status'].eq('Selesai').sum())}")
+    st.dataframe(tl[["status", "waktu", "intent", "user_id", "pesan", "balasan_admin"]]
+                 .rename(columns={"balasan_admin": "Balasan admin"}).rename(columns=str.capitalize),
                  hide_index=True, width="stretch")
 with t2:
     st.subheader("Model kurang yakin (bahan perbaikan)")

@@ -92,11 +92,12 @@ def chat(body: ChatIn):
     h = router.proses(body.user_id, body.text, body.intent_paksa)
     durasi = int((time.perf_counter() - t0) * 1000)
     sumber_log = h["sumber"] + ("+tombol" if body.intent_paksa else "")
-    db.catat(body.user_id, body.text, h["intent"], h["confidence"], h["reply"],
-             h["action"], sumber_log, durasi)
+    log_id = db.catat(body.user_id, body.text, h["intent"], h["confidence"], h["reply"],
+                      h["action"], sumber_log, durasi)
     return {"reply": h["reply"], "intent": h["intent"], "confidence": h["confidence"],
             "action": h["action"], "options": h["options"], "sumber": h["sumber"],
-            "durasi_ms": durasi}
+            "durasi_ms": durasi,
+            "handoff_id": log_id if h["action"] == "handoff_admin" else None}
 
 
 @app.post("/link-account")
@@ -127,6 +128,44 @@ def reminders_sent(body: PengingatTerkirimIn):
     db.catat_pengingat(body.user_id, body.jenis, body.berakhir)
     db.catat(body.user_id, f"[pengingat {body.jenis}]", "pengingat", None, None, "reminder", "sistem", 0)
     return {"ok": True}
+
+
+class NotifIn(BaseModel):
+    handoff_id: int
+    admin_msg_id: int
+
+
+class BalasAdminIn(BaseModel):
+    admin_msg_id: int = Field(..., description="id pesan notifikasi 🔔 yang di-reply admin")
+    text: str | None = Field(None, description="Kosong = hanya tandai selesai")
+
+
+@app.post("/handoff/notif")
+def handoff_notif(body: NotifIn):
+    """Bot mencatat id pesan notifikasi admin, supaya reply admin bisa dikembalikan ke member."""
+    if not db.simpan_notif_admin(body.handoff_id, body.admin_msg_id):
+        return error(404, "NOT_FOUND", "Tiket tindak lanjut tidak ditemukan.")
+    return {"ok": True}
+
+
+@app.post("/handoff/reply")
+def handoff_reply(body: BalasAdminIn):
+    """Admin membalas (atau menandai selesai) notifikasi. Balasan dicatat di log, status jadi Selesai."""
+    t = db.tiket_dari_notif(body.admin_msg_id)
+    if t is None:
+        return error(404, "NOT_FOUND", "Pesan itu bukan notifikasi tindak lanjut.")
+    teks = (body.text or "").strip() or None
+    db.selesaikan(t["log_id"], teks)
+    if teks:
+        db.catat(t["user_id"], f"[balasan admin untuk #{t['log_id']}]", t["intent"], None, teks,
+                 "admin_reply", "admin", 0)
+    return {"user_id": t["user_id"], "handoff_id": t["log_id"], "status": "Selesai"}
+
+
+@app.get("/handoff")
+def handoff_list(status: str | None = None):
+    """Daftar tindak lanjut (status Baru/Selesai)."""
+    return db.daftar_tindak_lanjut(status)
 
 
 @app.get("/logs")
