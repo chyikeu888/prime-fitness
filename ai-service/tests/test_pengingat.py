@@ -1,38 +1,59 @@
-"""Uji pengingat membership. Jalankan: python -m pytest -q"""
-from datetime import date
+"""Uji pengingat membership P1-P4 (Aturan Pengingat Otomatis.md)."""
+from datetime import timedelta
 
 import pytest
-from fastapi.testclient import TestClient
 
-from app.main import app
+from app import templates as T
+from conftest import MEMBER_FIKTIF
+
+# Member kedua (Siti) yang dipakai di semua uji ini
+AKHIR = MEMBER_FIKTIF[1][2]
+
+
+def _due(client, selisih):
+    tanggal = (AKHIR + timedelta(days=selisih)).isoformat()
+    return client.get("/reminders/due", params={"tanggal": tanggal}).json()
 
 
 @pytest.fixture()
-def client(tmp_path):
-    from app import config
-    config.DB_PATH = tmp_path / "uji_pengingat.db"
-    with TestClient(app) as c:
-        yield c
+def siti(client):
+    client.post("/link-account", json={"user_id": "telegram:22", "no_hp": "081200000002"})
+    return client
 
 
-def test_jadwal_dan_sekali_kirim(client):
-    # Siti berakhir 2026-12-10, Andi 2026-11-15
-    client.post("/link-account", json={"user_id": "telegram:222", "no_hp": "6281234567802"})
-    client.post("/link-account", json={"user_id": "telegram:333", "no_hp": "6281234567803"})
+@pytest.mark.parametrize("selisih, kode", [
+    (-3, "P1"), (-1, "P1"), (5, "P2"), (19, "P2"), (20, "P3"), (29, "P3"), (60, "P4"), (89, "P4"),
+])
+def test_rentang_pengingat(siti, selisih, kode):
+    due = _due(siti, selisih)
+    assert [(d["user_id"], d["jenis"]) for d in due] == [("telegram:22", kode)]
+    assert due[0]["message_kind"] == "pengingat"
+    assert due[0]["buttons"] == [{"label": "Chat Admin", "payload": "menu:chat_admin"}]
 
-    assert client.get("/reminders/due", params={"tanggal": "2026-11-01"}).json() == []
-    due = client.get("/reminders/due", params={"tanggal": "2026-12-07"}).json()
-    jenis = {(d["user_id"], d["jenis"]) for d in due}
-    assert ("telegram:222", "H-3") in jenis and ("telegram:333", "+20") in jenis
-    assert "3 hari lagi" in next(d for d in due if d["jenis"] == "H-3")["text"]
 
-    for d in due:
-        client.post("/reminders/sent", json={k: d[k] for k in ("user_id", "jenis", "berakhir")})
-    assert client.get("/reminders/due", params={"tanggal": "2026-12-08"}).json() == []
+@pytest.mark.parametrize("selisih", [-5, -4, 0, 1, 4, 30, 59, 90])
+def test_di_luar_rentang_tidak_dikirim(siti, selisih):
+    assert _due(siti, selisih) == []
 
-    due = client.get("/reminders/due", params={"tanggal": "2026-12-16"}).json()
-    assert [(d["user_id"], d["jenis"]) for d in due] == [("telegram:222", "+5")]
+
+def test_teks_sesuai_dokumen(siti):
+    tgl = T.format_tanggal(AKHIR)
+    batas = T.format_tanggal(AKHIR + timedelta(days=30))
+    assert _due(siti, -3)[0]["text"] == (
+        f"Halo, Kak Siti! 🔔 Masa aktif membership Kakak di Prime Fitness Studio berakhir 3 hari lagi, "
+        f"tanggal {tgl}.\nYuk perpanjang supaya latihannya tidak terputus. Cukup datang ke bagian "
+        f"administrasi dan tunjukkan ID member Kakak.")
+    assert f"sudah berakhir sejak {tgl}." in _due(siti, 5)[0]["text"]
+    assert f"tanpa biaya administrasi sampai {batas}." in _due(siti, 5)[0]["text"]
+    assert f"tinggal 10 hari lagi, sampai {batas}." in _due(siti, 20)[0]["text"]
+
+
+def test_sekali_per_tanggal_berakhir(siti):
+    for d in _due(siti, -3):
+        siti.post("/reminders/sent", json={k: d[k] for k in ("user_id", "jenis", "berakhir")})
+    assert _due(siti, -2) == []
+    assert [d["jenis"] for d in _due(siti, 6)] == ["P2"]
 
 
 def test_akun_belum_terhubung_tidak_diingatkan(client):
-    assert client.get("/reminders/due", params={"tanggal": "2026-12-07"}).json() == []
+    assert _due(client, -3) == []

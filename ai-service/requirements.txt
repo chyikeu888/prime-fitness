@@ -11,4 +11,5 @@ httpx
 streamlit
 altair
 pandas
+openpyxl
 tzdata

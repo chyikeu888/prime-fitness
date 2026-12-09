@@ -24,14 +24,18 @@ except Exception as e:
     print("Gagal mengambil daftar model:", e)
 print(f"Model yang dipakai (GEMINI_MODEL di .env): {config.GEMINI_MODEL}")
 
-print("\n== 3. Uji 3 pertanyaan ==")
-for intent, teks in [("info_gym", "gym buka jam berapa kak?"),
-                     ("info_gym", "jam buka pas ramadan gimana?"),
-                     ("info_kebugaran", "makanan apa yang bagus buat nambah otot?")]:
+print("\n== 3. Uji 4 pertanyaan ==")
+for arahan, teks in [("informasi_gym", "gym buka jam berapa kak?"),
+                     ("informasi_gym", "jam buka pas ramadan gimana?"),
+                     ("informasi_kebugaran", "makanan apa yang bagus buat nambah otot?"),
+                     ("tidak_yakin", "resep nasi goreng enak gimana")]:
     t0 = time.perf_counter()
-    jawaban, err = llm.jawab(teks, intent)
+    h = llm.jawab(teks, arahan)
     ms = (time.perf_counter() - t0) * 1000
-    print(f"\n[{intent}] {teks}\n  waktu: {ms:.0f} ms")
-    print("  jawaban:", jawaban if jawaban else f"GAGAL -> {err}")
+    print(f"\n[{arahan}] {teks}\n  waktu: {ms:.0f} ms")
+    if h.relevan is None:
+        print(f"  GAGAL -> {h.error}")
+    else:
+        print(f"  relevan={h.relevan} tawarkan_admin={h.tawarkan_admin}\n  jawaban: {h.jawaban}")
 
 print("\nSelesai. Laporkan ke utas: waktu respons, apakah ada GAGAL, dan batas kuota di AI Studio.")

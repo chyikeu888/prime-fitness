@@ -2,6 +2,7 @@
 
 Jalankan dari folder ai-service:   streamlit run dashboard/app.py
 """
+import re
 import sqlite3
 import sys
 from pathlib import Path
@@ -12,13 +13,13 @@ import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from app import config  # noqa: E402
-from app.preprocess import bersihkan  # noqa: E402
+from app.preprocess import normalize_text  # noqa: E402
 
 WARNA = "#257de0"  # satu seri = satu warna; tidak perlu legenda
 NAMA_INTENT = {
-    "info_gym": "Info gym", "info_kebugaran": "Info kebugaran", "pendaftaran": "Pendaftaran",
-    "perpanjangan": "Perpanjangan", "status_membership": "Status membership", "keluhan": "Keluhan",
-    "hubungi_admin": "Hubungi admin", "basa_basi": "Basa-basi", "luar_konteks": "Luar konteks",
+    "informasi_gym": "Info gym", "informasi_kebugaran": "Tips latihan",
+    "periksa_status_membership": "Cek membership", "butuh_admin": "Butuh admin",
+    "sapaan": "Sapaan", "luar_konteks": "Di luar topik",
 }
 # Topik pertanyaan info gym, dari kata kunci (belum pakai model ketiga)
 TOPIK = {
@@ -33,7 +34,7 @@ st.set_page_config(page_title="Dashboard Prime Fitness", page_icon="📊", layou
 
 
 def topik(pesan: str) -> str:
-    kata = set(bersihkan(pesan).split())
+    kata = set(re.findall(r"[a-z0-9]+", normalize_text(pesan)))
     for nama, kunci in TOPIK.items():
         if kata & set(kunci):
             return nama
@@ -51,7 +52,6 @@ def muat(db_path: str) -> pd.DataFrame:
         except Exception:  # database lama tanpa tabel tindak_lanjut
             tl = pd.DataFrame(columns=["id", "status", "balasan_admin"])
     df = df.merge(tl, on="id", how="left")
-    df.loc[df["action"].eq("handoff_admin") & df["status"].isna(), "status"] = "Baru"
     df["waktu"] = pd.to_datetime(df["waktu"])
     df["tanggal"] = df["waktu"].dt.date
     return df
@@ -97,7 +97,7 @@ pengingat = df[df["action"] == "reminder"]
 k = st.columns(5)
 k[0].metric("Total pesan", f"{len(chat):,}".replace(",", "."))
 k[1].metric("Pengguna unik", chat["user_id"].nunique())
-k[2].metric("Keluhan & minta admin", int(chat["action"].eq("handoff_admin").sum()))
+k[2].metric("Pesan untuk admin", int(chat["status"].notna().sum()))
 butuh_ai = chat[chat["sumber"].str.startswith(("gemini", "cadangan"))]
 persen_ai = 100 * butuh_ai["sumber"].str.startswith("gemini").mean() if len(butuh_ai) else 0
 k[3].metric("Dijawab Gemini", f"{persen_ai:.0f}%", help="Sisanya memakai jawaban cadangan karena Gemini gagal/lambat.")
@@ -112,7 +112,7 @@ with g1:
     st.altair_chart(bar_horizontal(per_intent, "intent"), width="stretch")
 with g2:
     st.subheader("Topik pertanyaan info gym")
-    info = chat[chat["intent"] == "info_gym"]
+    info = chat[chat["intent"] == "informasi_gym"]
     if info.empty:
         st.caption("Belum ada pertanyaan info gym.")
     else:
@@ -135,14 +135,15 @@ st.altair_chart(garis, width="stretch")
 t1, t2 = st.columns(2)
 with t1:
     st.subheader("Perlu ditindaklanjuti admin")
-    tl = chat[chat["action"] == "handoff_admin"].sort_values(["status", "waktu"], ascending=[True, False])
+    tl = chat[chat["status"].notna()].sort_values(["status", "waktu"], ascending=[True, False])
     st.caption(f"Baru: {int(tl['status'].eq('Baru').sum())} · Selesai: {int(tl['status'].eq('Selesai').sum())}")
     st.dataframe(tl[["status", "waktu", "intent", "user_id", "pesan", "balasan_admin"]]
                  .rename(columns={"balasan_admin": "Balasan admin"}).rename(columns=str.capitalize),
                  hide_index=True, width="stretch")
 with t2:
     st.subheader("Model kurang yakin (bahan perbaikan)")
-    ragu = chat[(chat["confidence"] < 0.6) & ~chat["sumber"].str.contains("tombol", na=False)]
+    tombol = chat["pilihan_tombol"].notna() if "pilihan_tombol" in chat else chat["sumber"].str.contains("tombol", na=False)
+    ragu = chat[(chat["confidence"] < 0.6) & ~tombol]
     ragu = (ragu.groupby(["pesan", "intent"], as_index=False)
             .agg(confidence=("confidence", "min"), jumlah=("id", "count"))
             .sort_values("confidence"))

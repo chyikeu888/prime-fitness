@@ -1,20 +1,23 @@
 {
+  "model_version": "intent-v2",
+  "model_name": "Model 1",
+  "approach": "TF-IDF + Logistic Regression",
+  "base_model": null,
   "labels": [
-    "basa_basi",
-    "hubungi_admin",
-    "info_gym",
-    "info_kebugaran",
-    "keluhan",
-    "luar_konteks",
-    "pendaftaran",
-    "perpanjangan",
-    "status_membership"
+    "informasi_gym",
+    "informasi_kebugaran",
+    "periksa_status_membership",
+    "butuh_admin",
+    "sapaan",
+    "luar_konteks"
   ],
-  "ambang": 0.5,
-  "model_version": "intent-v6",
-  "best_params_model_a": {
-    "clf__C": "20",
-    "tfidf__analyzer": "char_wb",
-    "tfidf__ngram_range": "(2, 5)"
+  "confidence_threshold": 0.5431,
+  "normalization": "lowercase; huruf berulang 3+ menjadi 2; spasi dirapikan",
+  "e5_query_prefix": null,
+  "max_length": null,
+  "test_metrics": {
+    "macro_f1": 0.8958,
+    "direct_route_coverage": 0.7107,
+    "top2_accuracy": 0.9504
   }
 }

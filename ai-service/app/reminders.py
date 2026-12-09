@@ -1,29 +1,23 @@
-"""Pengingat membership otomatis: H-3 sebelum berakhir, +5 dan +20 hari setelah berakhir.
+"""Pengingat membership otomatis, sesuai `Aturan Pengingat Otomatis.md`.
 
 Hanya untuk member yang akun chat-nya sudah terhubung (tombol bagikan nomor).
-Setiap jenis pengingat dikirim sekali per masa aktif (dicatat di tabel pengingat_terkirim).
+Setiap jenis dikirim sekali per tanggal berakhir (tabel pengingat_terkirim), jadi setelah member
+memperpanjang, hitungan dimulai lagi dari tanggal berakhir yang baru.
 """
-from datetime import date
+from datetime import date, timedelta
 
 from . import db, members
+from . import templates as T
 
-# (jenis, hari minimum, hari maksimum) relatif terhadap tanggal berakhir.
-# Rentang dipakai (bukan tanggal tepat) supaya pengingat tetap terkirim walau bot sempat mati sehari.
+# (kode, hari minimum, hari maksimum) relatif terhadap tanggal berakhir; negatif = belum berakhir.
+# Rentang dipakai (bukan tanggal tepat) supaya pengingat tetap terkirim walau bot sempat mati.
 JADWAL = [
-    ("H-3", -3, -1),   # 3 sampai 1 hari sebelum berakhir
-    ("+5", 5, 19),     # 5 sampai 19 hari setelah berakhir
-    ("+20", 20, 30),   # 20 sampai 30 hari setelah berakhir
+    ("P1", -3, -1),   # sisa 3 sampai 1 hari
+    ("P2", 5, 19),    # expired 5-19 hari
+    ("P3", 20, 29),   # expired 20-29 hari
+    ("P4", 60, 89),   # expired 60-89 hari
 ]
-
-PESAN = {
-    "H-3": ("Halo kak {nama} 👋 Membership {paket} kakak akan berakhir pada {akhir} "
-            "({sisa} hari lagi). Yuk perpanjang supaya latihannya tidak terputus! "
-            "Tekan \"🔄 Perpanjang membership\" untuk info harga."),
-    "+5": ("Halo kak {nama}, membership {paket} kakak sudah berakhir sejak {akhir}. "
-           "Kami tunggu kembali di Prime Fitness Studio 💪 Tekan \"🔄 Perpanjang membership\" untuk info harga."),
-    "+20": ("Halo kak {nama}, sudah {lewat} hari sejak membership kakak berakhir ({akhir}). "
-            "Kalau ingin mulai latihan lagi, kami siap membantu 😊 Ini pengingat terakhir dari kami."),
-}
+BATAS_PERPANJANG_HARI = 30  # {tanggal_batas} = tanggal berakhir + 30 hari
 
 
 def jatuh_tempo(hari_ini: date | None = None) -> list[dict]:
@@ -32,14 +26,17 @@ def jatuh_tempo(hari_ini: date | None = None) -> list[dict]:
     hasil = []
     for user_id, no_hp in db.semua_akun():
         m = members.cari_member_hp(no_hp)
-        if not m:
+        if not m or m.get("berakhir") is None:
             continue
-        akhir = date.fromisoformat(m["berakhir"])
-        selisih = (hari_ini - akhir).days          # negatif = belum berakhir
-        for jenis, lo, hi in JADWAL:
-            if lo <= selisih <= hi and not db.pengingat_sudah(user_id, jenis, m["berakhir"]):
-                teks = PESAN[jenis].format(nama=m["nama"].split()[0], paket=m["paket"],
-                                           akhir=f"{akhir:%d-%m-%Y}", sisa=-selisih, lewat=selisih)
-                hasil.append({"user_id": user_id, "jenis": jenis, "berakhir": m["berakhir"],
-                              "nama": m["nama"], "text": teks})
+        akhir = m["berakhir"]
+        selisih = (hari_ini - akhir).days
+        batas = akhir + timedelta(days=BATAS_PERPANJANG_HARI)
+        for kode, lo, hi in JADWAL:
+            if lo <= selisih <= hi and not db.pengingat_sudah(user_id, kode, akhir.isoformat()):
+                teks = T.isi(T.TEKS_PENGINGAT[kode], members.nama_panggilan(m, None),
+                             sisa=-selisih, tanggal_berakhir=T.format_tanggal(akhir),
+                             tanggal_batas=T.format_tanggal(batas), sisa_batas=(batas - hari_ini).days)
+                hasil.append({"user_id": user_id, "jenis": kode, "berakhir": akhir.isoformat(),
+                              "nama": m["nama"], "text": teks, "buttons": [T.TOMBOL_CHAT_ADMIN],
+                              "message_kind": "pengingat"})
     return hasil

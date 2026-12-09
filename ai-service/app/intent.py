@@ -1,30 +1,24 @@
-"""Memuat model intent (hasil notebook Kaggle) dan menebak intent satu pesan."""
+"""Memuat model intent (hasil notebook Kaggle Versi 9) dan menebak intent satu pesan."""
 import json
-import __main__
 
 from . import config
-from .preprocess import SLANG, bersihkan, bersihkan_batch
-
-# Model disimpan dari notebook, tempat bersihkan_batch hidup di modul __main__.
-# Supaya joblib bisa membukanya di FastAPI, fungsi itu kita "titipkan" ke __main__.
-__main__.SLANG = SLANG
-__main__.bersihkan = bersihkan
-__main__.bersihkan_batch = bersihkan_batch
+from .preprocess import normalize_text
 
 _model = None
-_meta = {"model_version": "tidak-diketahui"}
+_meta: dict = {}
+_labels: list[str] = []
 _error_muat = None
 
 
-def muat_model():
-    global _model, _meta, _error_muat
+def muat_model() -> bool:
+    global _model, _meta, _labels, _error_muat
     import joblib
     try:
+        _meta = json.loads(config.META_PATH.read_text(encoding="utf-8"))
         _model = joblib.load(config.MODEL_PATH)
-        if config.META_PATH.exists():
-            _meta = json.loads(config.META_PATH.read_text(encoding="utf-8"))
+        _labels = list(_meta["labels"])
         _error_muat = None
-    except Exception as e:  # file hilang / versi scikit-learn beda
+    except Exception as e:  # file hilang, meta rusak, atau versi scikit-learn beda
         _model = None
         _error_muat = f"{type(e).__name__}: {e}"
     return _model is not None
@@ -42,15 +36,35 @@ def versi() -> str:
     return _meta.get("model_version", "tidak-diketahui")
 
 
+def ambang() -> float:
+    """Ambang dari meta, kecuali ditimpa AMBANG_INTENT di .env."""
+    if config.AMBANG_INTENT is not None:
+        return config.AMBANG_INTENT
+    return float(_meta.get("confidence_threshold", 0.5))
+
+
+def _nama_kelas(k) -> str:
+    # Model dilatih dengan label angka (indeks ke daftar labels di meta)
+    try:
+        return _labels[int(k)]
+    except (ValueError, IndexError):
+        return str(k)
+
+
+def peluang(teks: str) -> dict[str, float]:
+    proba = _model.predict_proba([normalize_text(teks)])[0]
+    return {_nama_kelas(k): float(p) for k, p in zip(_model.classes_, proba)}
+
+
 def tebak(teks: str) -> dict:
-    proba = _model.predict_proba([teks])[0]
-    kelas = [str(k) for k in _model.classes_]
-    urut = proba.argsort()[::-1]
+    """Intent teratas, apakah yakin, 3 tebakan teratas, dan peluang semua intent."""
+    p = peluang(teks)
+    urut = sorted(p.items(), key=lambda kv: kv[1], reverse=True)
+    intent, conf = urut[0]
     return {
-        "intent": kelas[urut[0]],
-        "confidence": round(float(proba[urut[0]]), 3),
-        "is_confident": bool(proba[urut[0]] >= config.AMBANG_INTENT),
-        "kedua": kelas[urut[1]],
-        "confidence_kedua": round(float(proba[urut[1]]), 3),
-        "probabilities": {k: round(float(p), 3) for k, p in zip(kelas, proba)},
+        "intent": intent,
+        "confidence": round(conf, 4),
+        "is_confident": conf >= ambang(),
+        "top3": [{"intent": k, "peluang": round(v, 4)} for k, v in urut[:3]],
+        "probabilities": {k: round(v, 4) for k, v in p.items()},
     }

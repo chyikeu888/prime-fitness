@@ -27,10 +27,9 @@ PESAN = [
     "halo kak", "makasih ya min", "oke siap", "siapa presiden indonesia", "obat sakit kepala apa ya",
     "membership", "info dong",
 ]
-SUMBER = {"info_gym": "gemini", "info_kebugaran": "gemini", "pendaftaran": "gemini", "perpanjangan": "gemini",
-          "status_membership": "sistem", "keluhan": "template", "hubungi_admin": "template",
-          "basa_basi": "template", "luar_konteks": "template"}
-ACTION = {"keluhan": "handoff_admin", "hubungi_admin": "handoff_admin", "luar_konteks": "rejected"}
+SUMBER = {"informasi_gym": "gemini", "informasi_kebugaran": "gemini", "periksa_status_membership": "sistem",
+          "butuh_admin": "template", "sapaan": "template", "luar_konteks": "template"}
+ACTION = {"butuh_admin": "handoff_admin", "luar_konteks": "rejected"}
 
 db.siapkan()
 if "--hapus" in sys.argv:
@@ -53,12 +52,16 @@ for hari in range(14, -1, -1):
         if sumber == "gemini" and random.random() < 0.08:
             sumber = "cadangan"
         action = "clarify" if not t["is_confident"] else ACTION.get(it, "answered")
+        rute = "langsung" if t["is_confident"] else "klarifikasi"
         durasi = random.randint(2200, 6500) if sumber == "gemini" else random.randint(1, 40)
         waktu = sekarang - timedelta(days=hari, hours=random.randint(0, 12), minutes=random.randint(0, 59))
         with sqlite3.connect(config.DB_PATH) as con:
-            con.execute("INSERT INTO log_percakapan (waktu,user_id,pesan,intent,confidence,balasan,action,sumber,durasi_ms)"
-                        " VALUES (?,?,?,?,?,?,?,?,?)",
-                        (waktu.isoformat(timespec="seconds"), f"demo:{random.randint(1, 25)}", teks, it,
-                         t["confidence"], "[simulasi]", action, sumber, durasi))
+            cur = con.execute(
+                "INSERT INTO log_percakapan (waktu,user_id,pesan,intent,confidence,balasan,action,sumber,durasi_ms,"
+                "intent_model,rute) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                (waktu.isoformat(timespec="seconds"), f"demo:{random.randint(1, 25)}", teks, it,
+                 t["confidence"], "[simulasi]", action, sumber, durasi, it, rute))
+            if action == "handoff_admin":
+                con.execute("INSERT INTO tindak_lanjut (log_id, user_id) VALUES (?,?)", (cur.lastrowid, "demo"))
         n += 1
 print(f"{n} baris demo ditambahkan ke {config.DB_PATH}. Hapus dengan --hapus.")
