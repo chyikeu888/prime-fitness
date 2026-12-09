@@ -131,3 +131,22 @@ def test_profil_bot(client):
     r = client.get("/profil-bot").json()
     assert r["short_description"] == T.BIO_SINGKAT and r["description"] == T.DESKRIPSI_BOT
     assert [c["command"] for c in r["commands"]] == ["start", "menu", "admin"]
+
+
+@pytest.mark.parametrize("pilihan, awal", [("start", "Halo lagi"), ("menu", "Halo lagi"),
+                                           ("info_gym", "Ini info singkat"), ("tips_kebugaran", "Mau tanya apa")])
+def test_menu_mengakhiri_mode_admin_dengan_k4(client, palsu_model, pilihan, awal):
+    palsu_model("butuh_admin", 0.93)
+    kirim(client, "mau komplain", user_id="telegram:17", nama_lengkap="Tono")
+    r = client.post("/menu", json={"user_id": "telegram:17", "pilihan": pilihan}).json()
+    assert r["reply"].startswith(awal) and r["reply"] != T.F4_KEMBALI and r["mode_admin"] is False
+    assert r["admin_notif"]["jenis"] == "K4" and r["admin_notif"]["text"] == T.K4_KEMBALI.format(nama="Tono")
+    assert client.get("/handoff/status", params={"user_id": "telegram:17"}).json()["mode_admin"] is False
+    palsu_model("sapaan", 0.95)
+    assert kirim(client, "makasih", user_id="telegram:17")["action"] == "answered"
+
+
+def test_menu_tanpa_tiket_tidak_mengirim_k4(client):
+    client.post("/handoff/start", json={"user_id": "telegram:18"})  # belum menulis pesan untuk admin
+    r = client.post("/menu", json={"user_id": "telegram:18", "pilihan": "menu"}).json()
+    assert r["admin_notif"] is None and r["mode_admin"] is False

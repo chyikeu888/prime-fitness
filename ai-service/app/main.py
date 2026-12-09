@@ -264,7 +264,9 @@ def menu(body: MenuIn):
     else:
         h = router.cek_membership(body.user_id)
     h.setdefault("sumber", "template")
-    h["mode_admin"] = db.sesi_aktif(body.user_id) is not None
+    # Tombol menu, /start, dan /menu ikut mengakhiri mode admin: K4 ke admin, tanpa F4 ke member
+    h["admin_notif"] = _notif_k4(body.user_id, db.akhiri_sesi(body.user_id))
+    h["mode_admin"] = False
     return _respons(h)
 
 
@@ -285,6 +287,14 @@ def link_account(body: LinkIn):
     return _respons({**status, "reply": reply}, linked=True, nama=m["nama"])
 
 
+def _notif_k4(user_id: str, sesi: dict | None) -> dict | None:
+    """K4 untuk admin bila sesi yang berakhir sudah punya tiket (admin sudah menerima K1)."""
+    if not sesi or not sesi["tiket_id"]:
+        return None
+    nama = handoff.nama_untuk_admin(user_id, db.profil(user_id))
+    return {"jenis": "K4", "tiket_id": sesi["tiket_id"], "text": T.K4_KEMBALI.format(nama=nama), "buttons": []}
+
+
 @app.post("/handoff/start")
 def handoff_start(body: UserIn):
     """Tombol Chat Admin: aktifkan mode admin; pesan berikutnya menjadi isi tiket."""
@@ -301,11 +311,7 @@ def handoff_end(body: AkhiriIn):
         if not body.user_id:
             return error(400, "INVALID_INPUT", "user_id wajib diisi.")
         sesi = db.akhiri_sesi(body.user_id)
-        notif = None
-        if sesi and sesi["tiket_id"]:
-            nama = handoff.nama_untuk_admin(body.user_id, db.profil(body.user_id))
-            notif = {"jenis": "K4", "tiket_id": sesi["tiket_id"], "text": T.K4_KEMBALI.format(nama=nama),
-                     "buttons": []}
+        notif = _notif_k4(body.user_id, sesi)
         return _respons({"reply": T.F4_KEMBALI, "action": "kembali_asisten", "admin_notif": notif,
                          "tiket_id": sesi["tiket_id"] if sesi else None}, user_id=body.user_id)
 
