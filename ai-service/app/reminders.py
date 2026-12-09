@@ -2,7 +2,8 @@
 
 Hanya untuk member yang akun chat-nya sudah terhubung (tombol bagikan nomor).
 Setiap jenis dikirim sekali per tanggal berakhir (tabel pengingat_terkirim), jadi setelah member
-memperpanjang, hitungan dimulai lagi dari tanggal berakhir yang baru.
+memperpanjang, hitungan dimulai lagi dari tanggal berakhir yang baru. Balasan (reply) member atas
+pesan pengingat diteruskan ke admin (aturan 6), karena itu message_id pengingat disimpan.
 """
 from datetime import date, timedelta
 
@@ -15,7 +16,7 @@ JADWAL = [
     ("P1", -3, -1),   # sisa 3 sampai 1 hari
     ("P2", 5, 19),    # expired 5-19 hari
     ("P3", 20, 29),   # expired 20-29 hari
-    ("P4", 60, 89),   # expired 60-89 hari
+    ("P4", 60, 60),   # tepat H+60, sekali saja (aturan 5: Long Expired hanya sekali, tanpa pesan massal)
 ]
 BATAS_PERPANJANG_HARI = 30  # {tanggal_batas} = tanggal berakhir + 30 hari
 

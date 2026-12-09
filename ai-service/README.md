@@ -66,16 +66,25 @@ Kolom log tambahan: `intent_model`, `rute`, `pilihan_tombol` (pilihan tombol kla
 - Mode admin berakhir saat member menekan Kembali ke asisten, admin menekan Tandai selesai, atau
   diam-diam setelah `BATAS_DIAM_ADMIN_JAM` (bawaan 2 jam) tanpa pesan.
 
-## Bot Telegram (langkah 2)
+## Bot Telegram
 
-1. Buat bot lewat @BotFather (`/newbot`), lalu isi `TELEGRAM_BOT_TOKEN` di `.env`.
+1. Buat bot lewat @BotFather (`/newbot`), lalu isi `TELEGRAM_BOT_TOKEN` dan `ADMIN_CHAT_ID` di `.env`
+   (ketik `/id` ke bot untuk melihat chat ID akun admin).
 2. Terminal 1: `uvicorn app.main:app` · Terminal 2: `python bot\telegram_bot.py`
 3. Di Telegram, buka bot-mu dan ketik `/start`.
 
-Fitur: menu tombol (klik tombol = intent pasti, tercatat `sumber ...+tombol` di log), tombol "Bagikan nomor HP"
-(`POST /link-account`, dicocokkan dengan `data/member_tiruan.json`), tombol klarifikasi saat model ragu,
-notifikasi keluhan/hubungi admin ke `ADMIN_CHAT_ID` (ketik `/id` ke bot untuk melihat chat ID-mu).
-Untuk demo: ganti salah satu `no_hp` di `data/member_tiruan.json` dengan nomor HP-mu sendiri.
+Bot hanya menampilkan respons layanan AI (`reply` + `buttons`), jadi kanal lain bisa memakai respons yang sama.
+
+- Menu utama berupa tombol inline 2 x 2 (Info Gym, Tips Kebugaran, Cek Membership, Chat Admin). Satu-satunya
+  keyboard bawah adalah tombol sementara "Bagikan nomor HP", yang dihapus setelah nomor diterima.
+- Tombol klarifikasi mengirim ulang pesan asli dengan `intent_paksa`, lalu tombolnya dihapus.
+- Mode admin: pesan member (teks, foto, file) diteruskan ke admin (K1/K2). Admin cukup me-reply K1/K2;
+  balasan sampai ke member sebagai F3 dan pesan admin diberi reaksi 👍 (Telegram tidak menyediakan reaksi ✓).
+  Tandai selesai mengirim F5; Kembali ke asisten mengirim F4 ke member dan K4 ke admin.
+- Reply member atas pesan pengingat langsung diteruskan ke admin (message_id pengingat disimpan backend).
+- Stiker, foto, suara, atau file di luar mode admin dijawab I3.
+- Saat bot mulai, daftar perintah, deskripsi, dan bio singkat diatur dari `GET /profil-bot`.
+- Simulasi pengingat (khusus `ADMIN_CHAT_ID`): `/cek_pengingat` atau `/cek_pengingat 2026-12-09`.
 
 ## Pengingat
 
@@ -86,11 +95,13 @@ Pengingat membership otomatis (`app/reminders.py`) untuk member yang akun chat-n
 | `P1` | sisa 3 sampai 1 hari |
 | `P2` | expired 5–19 hari |
 | `P3` | expired 20–29 hari |
-| `P4` | expired 60–89 hari |
+| `P4` | tepat expired 60 hari, sekali saja (ajakan kembali) |
 
-- Rentang hari dipakai, bukan tanggal tepat, supaya pengingat tetap terkirim walau bot sempat mati.
+- P1–P3 memakai rentang hari supaya tetap terkirim walau bot sempat mati. P4 hanya pada H+60, supaya
+  member yang sudah lama expired tidak dikirimi pesan massal.
+- Reply member atas pesan pengingat langsung diteruskan ke admin dan mode admin aktif.
 - Setiap jenis dikirim sekali per tanggal berakhir (tabel `pengingat_terkirim`).
-- Endpoint: `GET /reminders/due?tanggal=YYYY-MM-DD` (`tanggal` opsional untuk simulasi) dan `POST /reminders/sent`. Setiap item berisi `text`, `buttons` (Chat Admin), dan `message_kind="pengingat"`.
+- Endpoint: `GET /reminders/due?tanggal=YYYY-MM-DD` (`tanggal` opsional untuk simulasi) dan `POST /reminders/sent` (dengan `message_id`). Setiap item berisi `text`, `buttons` (Chat Admin), dan `message_kind="pengingat"`.
 - Bot mengirim otomatis setiap hari pukul 09.00 WIB selama bot berjalan.
 
 ## Dashboard

@@ -52,6 +52,14 @@ CREATE TABLE IF NOT EXISTS sesi_admin (
     terakhir_aktif TEXT NOT NULL,
     aktif INTEGER NOT NULL DEFAULT 1
 );
+-- message_id pesan pengingat yang terkirim, supaya reply member atasnya diteruskan ke admin.
+CREATE TABLE IF NOT EXISTS pesan_pengingat (
+    user_id TEXT NOT NULL,
+    message_id INTEGER NOT NULL,
+    jenis TEXT NOT NULL,
+    waktu TEXT NOT NULL,
+    PRIMARY KEY (user_id, message_id)
+);
 -- Nama dari kanal chat (first_name, nama lengkap, username), untuk sapaan dan notifikasi admin.
 CREATE TABLE IF NOT EXISTS profil_pengguna (
     user_id TEXT PRIMARY KEY,
@@ -173,6 +181,18 @@ def catat_pengingat(user_id, jenis, berakhir):
     with _koneksi() as con:
         con.execute("INSERT OR IGNORE INTO pengingat_terkirim VALUES (?,?,?,?)",
                     (user_id, jenis, berakhir, _iso(_sekarang())))
+
+
+def simpan_pesan_pengingat(user_id, message_id, jenis):
+    with _koneksi() as con:
+        con.execute("INSERT OR REPLACE INTO pesan_pengingat VALUES (?,?,?,?)",
+                    (user_id, message_id, jenis, _iso(_sekarang())))
+
+
+def adalah_pesan_pengingat(user_id, message_id) -> bool:
+    with _koneksi() as con:
+        return con.execute("SELECT 1 FROM pesan_pengingat WHERE user_id=? AND message_id=?",
+                           (user_id, message_id)).fetchone() is not None
 
 
 # ---------- tiket admin ----------

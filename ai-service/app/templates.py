@@ -166,11 +166,17 @@ P2 = ("Halo, Kak {nama}. Masa aktif membership Kakak di Prime Fitness Studio sud
 P3 = ("Halo, Kak {nama}! Kami kangen melihat Kakak berlatih di Prime Fitness Studio 💪\n"
       "Batas perpanjangan tanpa biaya administrasi tinggal {sisa_batas} hari lagi, sampai {tanggal_batas}. "
       "Setelah itu, perpanjangan dikenakan biaya administrasi kembali.")
-# DRAF: teks P4 belum ada di dokumen Aturan Pengingat. Ganti setelah disetujui.
-P4 = ("Halo, Kak {nama}! Sudah cukup lama Kakak tidak berlatih di Prime Fitness Studio. "
-      "Kalau mau mulai lagi, Kakak bisa daftar ulang di bagian administrasi, dan admin siap bantu "
-      "jelaskan prosesnya.")
+P4 = ("Halo, Kak {nama}! Sudah 2 bulan kami tidak melihat Kakak di Prime Fitness Studio. "
+      "Kalau ingin mulai latihan lagi, Kakak bisa daftar ulang kapan saja di bagian administrasi.\n"
+      "Ada yang ingin ditanyakan dulu? Balas pesan ini saja, nanti admin kami yang membantu.")
 TEKS_PENGINGAT = {"P1": P1, "P2": P2, "P3": P3, "P4": P4}
+
+# Profil bot di Telegram (B2 dan B3): deskripsi, bio singkat, dan daftar perintah
+PROFIL_BOT = {"description": DESKRIPSI_BOT, "short_description": BIO_SINGKAT,
+              "commands": [{"command": c, "description": d} for c, d in PERINTAH_BOT]}
+# Penanda isi pesan non-teks di notifikasi admin (K1/K2)
+LABEL_NON_TEKS = {"foto": "[foto]", "file": "[file]", "suara": "[pesan suara]", "video": "[video]",
+                  "stiker": "[stiker]", "lainnya": "[pesan non-teks]"}
 
 # ---- K. Pesan untuk admin ----
 K1_NOTIFIKASI = ("🔔 **Pesan baru dari member**\n"

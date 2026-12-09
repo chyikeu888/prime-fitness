@@ -110,3 +110,24 @@ def test_status_membership_di_notifikasi_admin(client, palsu_model):
     k1 = kirim(client, "mau ngobrol sama admin", user_id="telegram:14")["admin_notif"]
     assert "Nama: PAK BUDI SANTOSO" in k1["text"] and "Membership: aktif s.d. " in k1["text"]
     assert [b["label"] for b in k1["buttons"]] == ["Tandai selesai"]  # tanpa username, tanpa Buka chat
+
+
+def test_non_teks_di_luar_mode_admin_dijawab_i3(client, model_dilarang):
+    model_dilarang()
+    r = client.post("/chat", json={"user_id": "telegram:15", "jenis": "stiker"}).json()
+    assert r["reply"] == T.I3_NON_TEKS and payloads(r) == ["menu:chat_admin"] and r["action"] == "non_teks"
+
+
+def test_non_teks_di_mode_admin_diteruskan(client, model_dilarang):
+    client.post("/handoff/start", json={"user_id": "telegram:16", "nama_lengkap": "Tono"})
+    model_dilarang()
+    r = client.post("/chat", json={"user_id": "telegram:16", "jenis": "foto", "text": "ini lokernya"}).json()
+    assert r["action"] == "teruskan_admin" and 'Pesan: "[foto] ini lokernya"' in r["admin_notif"]["text"]
+    r = client.post("/chat", json={"user_id": "telegram:16", "jenis": "file"}).json()
+    assert r["admin_notif"]["text"] == '**Tono:** "[file]"'
+
+
+def test_profil_bot(client):
+    r = client.get("/profil-bot").json()
+    assert r["short_description"] == T.BIO_SINGKAT and r["description"] == T.DESKRIPSI_BOT
+    assert [c["command"] for c in r["commands"]] == ["start", "menu", "admin"]

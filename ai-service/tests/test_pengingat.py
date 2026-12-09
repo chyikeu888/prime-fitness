@@ -22,7 +22,7 @@ def siti(client):
 
 
 @pytest.mark.parametrize("selisih, kode", [
-    (-3, "P1"), (-1, "P1"), (5, "P2"), (19, "P2"), (20, "P3"), (29, "P3"), (60, "P4"), (89, "P4"),
+    (-3, "P1"), (-1, "P1"), (5, "P2"), (19, "P2"), (20, "P3"), (29, "P3"), (60, "P4"),
 ])
 def test_rentang_pengingat(siti, selisih, kode):
     due = _due(siti, selisih)
@@ -31,7 +31,7 @@ def test_rentang_pengingat(siti, selisih, kode):
     assert due[0]["buttons"] == [{"label": "Chat Admin", "payload": "menu:chat_admin"}]
 
 
-@pytest.mark.parametrize("selisih", [-5, -4, 0, 1, 4, 30, 59, 90])
+@pytest.mark.parametrize("selisih", [-5, -4, 0, 1, 4, 30, 59, 61, 89, 90])
 def test_di_luar_rentang_tidak_dikirim(siti, selisih):
     assert _due(siti, selisih) == []
 
@@ -46,6 +46,10 @@ def test_teks_sesuai_dokumen(siti):
     assert f"sudah berakhir sejak {tgl}." in _due(siti, 5)[0]["text"]
     assert f"tanpa biaya administrasi sampai {batas}." in _due(siti, 5)[0]["text"]
     assert f"tinggal 10 hari lagi, sampai {batas}." in _due(siti, 20)[0]["text"]
+    assert _due(siti, 60)[0]["text"] == (
+        "Halo, Kak Siti! Sudah 2 bulan kami tidak melihat Kakak di Prime Fitness Studio. Kalau ingin mulai "
+        "latihan lagi, Kakak bisa daftar ulang kapan saja di bagian administrasi.\nAda yang ingin ditanyakan "
+        "dulu? Balas pesan ini saja, nanti admin kami yang membantu.")
 
 
 def test_sekali_per_tanggal_berakhir(siti):
@@ -57,3 +61,20 @@ def test_sekali_per_tanggal_berakhir(siti):
 
 def test_akun_belum_terhubung_tidak_diingatkan(client):
     assert _due(client, -3) == []
+
+
+def test_reply_atas_pengingat_diteruskan_ke_admin(siti, monkeypatch):
+    from app import intent as model_intent
+    d = _due(siti, -3)[0]
+    siti.post("/reminders/sent", json={**{k: d[k] for k in ("user_id", "jenis", "berakhir")}, "message_id": 4321})
+    monkeypatch.setattr(model_intent, "tebak", lambda teks: pytest.fail("Model tidak boleh dipanggil"))
+    r = siti.post("/chat", json={"user_id": "telegram:22", "text": "mau perpanjang 3 bulan",
+                                 "balas_pesan_id": 4321}).json()
+    assert r["action"] == "teruskan_admin" and r["mode_admin"] and r["admin_notif"]["jenis"] == "K1"
+    assert r["reply"] == T.F2_DITERUSKAN
+
+
+def test_reply_ke_pesan_bot_lain_diproses_biasa(siti, palsu_model):
+    palsu_model("sapaan", 0.95)
+    r = siti.post("/chat", json={"user_id": "telegram:22", "text": "makasih", "balas_pesan_id": 999}).json()
+    assert r["action"] == "answered" and r["mode_admin"] is False

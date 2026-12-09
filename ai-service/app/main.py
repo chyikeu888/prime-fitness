@@ -63,7 +63,12 @@ class PesanIn(BaseModel):
 
 class ChatIn(Profil):
     user_id: str = Field(..., examples=["telegram:111"])
-    text: str = Field(..., examples=["kak gym buka jam berapa ya?"])
+    text: str = Field("", examples=["kak gym buka jam berapa ya?"],
+                      description="Isi pesan, atau caption untuk pesan non-teks (boleh kosong)")
+    jenis: Literal["teks", "foto", "file", "suara", "video", "stiker", "lainnya"] = Field(
+        "teks", description="Non-teks di luar mode admin dijawab I3; di mode admin diteruskan")
+    balas_pesan_id: int | None = Field(
+        None, description="message_id pesan bot yang di-reply member (untuk mengenali balasan pengingat)")
     intent_paksa: str | None = Field(
         None, description="Diisi bot saat member menekan tombol klarifikasi (intent atau bukan_keduanya)")
     konteks: Literal["balas_pengingat"] | None = Field(
@@ -107,6 +112,7 @@ class PengingatTerkirimIn(BaseModel):
     user_id: str
     jenis: str
     berakhir: str
+    message_id: int | None = Field(None, description="Disimpan supaya reply member atasnya diteruskan ke admin")
 
 
 # ---------- bantuan ----------
@@ -158,8 +164,17 @@ def _catat(user_id, teks, h, durasi):
                     pilihan_tombol=h.get("pilihan_tombol"), gemini_relevan=h.get("gemini_relevan"))
 
 
+def _isi_pesan(body: ChatIn) -> str:
+    """Isi pesan untuk log dan notifikasi admin. Non-teks diberi penanda, misalnya '[foto] caption'."""
+    teks = body.text.strip()
+    if body.jenis == "teks":
+        return teks
+    return f"{T.LABEL_NON_TEKS[body.jenis]} {teks}".strip()
+
+
 def _teruskan_ke_admin(body: ChatIn, sesi: dict | None, t0: float) -> dict:
     """Mode admin aktif (atau balasan pengingat): pesan langsung ke admin, tanpa model dan Gemini."""
+    body = body.model_copy(update={"text": _isi_pesan(body)})
     profil = db.profil(body.user_id)
     tiket_id = sesi["tiket_id"] if sesi else None
     h = {"action": "teruskan_admin", "sumber": "admin", "rute": "admin", "mode_admin": True}
@@ -197,16 +212,25 @@ def predict_intent(body: PesanIn):
 
 @app.post("/chat")
 def chat(body: ChatIn):
-    if (e := _cek_teks(body.text)):
+    if body.jenis == "teks" and (e := _cek_teks(body.text)):
         return e
+    if len(body.text) > 500:
+        return error(400, "INVALID_INPUT", "Teks maksimal 500 karakter.")
     t0 = time.perf_counter()
     _simpan_profil(body, body.user_id)
 
     sesi = db.sesi_aktif(body.user_id)
     if sesi and not body.intent_paksa:
         return _teruskan_ke_admin(body, sesi, t0)
-    if body.konteks == "balas_pengingat":
+    balas_pengingat = body.konteks == "balas_pengingat" or (
+        body.balas_pesan_id is not None and db.adalah_pesan_pengingat(body.user_id, body.balas_pesan_id))
+    if balas_pengingat:  # aturan 6: reply atas pengingat langsung ke admin
         return _teruskan_ke_admin(body, None, t0)
+    if body.jenis != "teks":  # I3: di luar mode admin, hanya teks yang dibaca
+        h = {"reply": T.I3_NON_TEKS, "buttons": [T.TOMBOL_CHAT_ADMIN], "action": "non_teks",
+             "sumber": "template", "rute": "langsung"}
+        _catat(body.user_id, _isi_pesan(body), h, int((time.perf_counter() - t0) * 1000))
+        return _respons(h, durasi_ms=int((time.perf_counter() - t0) * 1000))
 
     h = router.proses(body.user_id, body.text, body.intent_paksa, body.first_name)
     if h["action"] == "handoff_admin":
@@ -345,8 +369,16 @@ def reminders_due(tanggal: date | None = None):
 @app.post("/reminders/sent")
 def reminders_sent(body: PengingatTerkirimIn):
     db.catat_pengingat(body.user_id, body.jenis, body.berakhir)
+    if body.message_id is not None:
+        db.simpan_pesan_pengingat(body.user_id, body.message_id, body.jenis)
     db.catat(body.user_id, f"[pengingat {body.jenis}]", "pengingat", None, None, "reminder", "sistem", 0)
     return {"ok": True}
+
+
+@app.get("/profil-bot")
+def profil_bot():
+    """Deskripsi, bio singkat, dan daftar perintah bot (dipasang bot saat mulai)."""
+    return T.PROFIL_BOT
 
 
 @app.get("/logs")
