@@ -6,26 +6,104 @@ use App\Models\MembershipPlan;
 use App\Models\Payment;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-<<<<<<< Updated upstream
-=======
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
->>>>>>> Stashed changes
 
 class MemberController extends Controller
 {
-    public function dashboard()
+    public function dashboard(Request $request)
     {
         $member = Auth::guard('member')->user();
         $member->load('plan');
         $member->updateMembershipStatus();
 
-        return view('member.dashboard', compact('member'));
+        $muscle    = $request->query('muscle', 'Chest');
+        $level     = $request->query('level', 'Beginner');
+        $equipment = $request->query('equipment', 'Dumbbell');
+        $type      = $request->query('type', 'Strength');
+
+        if ($equipment === '' || strcasecmp($equipment, 'Semua Peralatan') === 0) {
+            $equipment = 'all';
+        }
+
+        $apiUrl = rtrim((string) config('services.workout_api.url', 'http://127.0.0.1:8001'), '/');
+        $equipmentByBodyPart = $this->datasetEquipmentByBodyPart();
+
+        try {
+            $optionsResponse = Http::timeout(3)->get($apiUrl . '/options');
+            if ($optionsResponse->successful()) {
+                $remoteMap = $optionsResponse->json('equipment_by_body_part');
+                if (is_array($remoteMap) && !empty($remoteMap)) {
+                    $equipmentByBodyPart = $remoteMap;
+                }
+            }
+        } catch (\Throwable $e) {
+            // Gunakan peta peralatan default dari dataset jika /options tidak terjangkau.
+        }
+
+        if (!array_key_exists($muscle, $equipmentByBodyPart)) {
+            $muscle = 'Chest';
+        }
+
+        $availableEquipments = $equipmentByBodyPart[$muscle] ?? [];
+        if ($equipment !== 'all' && !in_array($equipment, $availableEquipments, true)) {
+            $equipment = 'all';
+        }
+
+        $workouts = [];
+        $workoutError = null;
+        $noResults = false;
+
+        try {
+            $response = Http::timeout(5)->post($apiUrl . '/recommend', [
+                'body_part'      => $muscle,
+                'level'          => $level,
+                'equipment'      => $equipment === 'all' ? null : $equipment,
+                'exercise_type'  => $type,
+                'top_n'          => 5,
+                'strict_filters' => true,
+            ]);
+
+            if ($response->successful()) {
+                $items = $response->json('recommendations', []);
+                foreach ($items as $item) {
+                    $title = (string) ($item['exercise'] ?? '');
+                    $itemType = (string) ($item['exercise_type'] ?? $type);
+                    $workouts[] = [
+                        'id'        => Str::slug($title),
+                        'name'      => strtoupper($title),
+                        'muscle'    => (string) ($item['target_muscle'] ?? $muscle),
+                        'level'     => (string) ($item['level'] ?? $level),
+                        'equipment' => (string) ($item['equipment'] ?? ''),
+                        'type'      => $itemType,
+                        'target'    => $this->resolveWorkoutTarget($itemType),
+                    ];
+                }
+
+                if (empty($workouts)) {
+                    $noResults = true;
+                }
+            } else {
+                $workoutError = 'Gagal mengambil rekomendasi dari API Python (HTTP ' . $response->status() . '). Silakan coba lagi nanti.';
+            }
+        } catch (\Throwable $e) {
+            $workoutError = 'Server rekomendasi Python belum aktif. Jalankan server API terlebih dahulu untuk melihat rekomendasi latihan.';
+        }
+
+        return view('member.dashboard', compact(
+            'member',
+            'workouts',
+            'muscle',
+            'level',
+            'equipment',
+            'type',
+            'equipmentByBodyPart',
+            'availableEquipments',
+            'noResults',
+            'workoutError'
+        ));
     }
-<<<<<<< Updated upstream
-}
-=======
 
     private function resolveWorkoutTarget(string $type): string
     {
@@ -281,4 +359,3 @@ class MemberController extends Controller
             ->with('success', 'Profil member berhasil diperbarui.');
     }
 }
->>>>>>> Stashed changes

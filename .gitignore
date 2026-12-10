@@ -26,3 +26,6 @@ Thumbs.db
 /database/*.sqlite-*
 /prime_fitness.sql
 *.sql
+/workout-api/.venv/
+/workout-api/__pycache__/
+/resources/css/app.css.backup

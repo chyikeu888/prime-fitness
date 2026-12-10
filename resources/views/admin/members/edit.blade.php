@@ -23,8 +23,8 @@
             <input type="text" name="full_name" class="form-control" value="{{ old('full_name', $member->full_name) }}" required>
         </div>
         <div class="form-group">
-            <label>Nomor WhatsApp</label>
-            <input type="tel" name="phone" class="form-control" value="{{ old('phone', $member->phone) }}">
+            <label>Nomor WhatsApp *</label>
+            <input type="tel" name="phone" class="form-control" value="{{ old('phone', $member->phone) }}" required>
         </div>
         <div class="form-group">
             <label>Email</label>
@@ -50,8 +50,8 @@
             </select>
         </div>
         <div class="form-group">
-            <label>Tanggal Mulai</label>
-            <input type="date" name="start_date" class="form-control" value="{{ old('start_date', $member->start_date?->toDateString()) }}">
+            <label>Tanggal Mulai *</label>
+            <input type="date" name="start_date" class="form-control" value="{{ old('start_date', $member->start_date?->toDateString()) }}" required>
         </div>
         <div class="form-group">
             <label>Tanggal Berakhir *</label>

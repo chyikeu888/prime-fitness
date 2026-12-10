@@ -35,17 +35,19 @@ return [
         ],
     ],
 
-    'google_sheets' => [
-        'spreadsheet_id' => env('GOOGLE_SHEETS_SPREADSHEET_ID', '14_VbALl-1d8Bel3KdElZP_-ZMGM6WEC9F8bmWqtoPSk'),
-        'gid' => env('GOOGLE_SHEETS_GID', '1719927540'),
-        'sheet_name' => env('GOOGLE_SHEETS_SHEET_NAME', 'DAFTAR'),
-        'header_row' => (int) env('GOOGLE_SHEETS_HEADER_ROW', 3),
-        'driver' => env('GOOGLE_SHEETS_DRIVER', 'apps_script'),
-        'webhook_url' => env('GOOGLE_SHEETS_WEBHOOK_URL'),
-        'webhook_secret' => env('GOOGLE_SHEETS_WEBHOOK_SECRET'),
-        'credentials_path' => env('GOOGLE_SHEETS_CREDENTIALS_PATH', storage_path('app/google-service-account.json')),
-        'auto_push' => filter_var(env('GOOGLE_SHEETS_AUTO_PUSH', true), FILTER_VALIDATE_BOOLEAN),
-        'auto_pull' => filter_var(env('GOOGLE_SHEETS_AUTO_PULL', false), FILTER_VALIDATE_BOOLEAN),
+    'google' => [
+    'sheets' => [
+        'credentials' => storage_path('app/google/credentials.json'),
+        'spreadsheet_id' => env('GOOGLE_SHEETS_SPREADSHEET_ID'),
+    ],
+],
+
+    'workout_api' => [
+        'url' => env('WORKOUT_API_URL', 'http://127.0.0.1:8001'),
+    ],
+
+    'fonnte' => [
+        'token' => env('FONNTE_TOKEN'),
     ],
 
 ];

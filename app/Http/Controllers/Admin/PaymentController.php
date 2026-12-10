@@ -6,16 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Models\Member;
 use App\Models\MembershipPlan;
 use App\Models\Payment;
-<<<<<<< Updated upstream
-use Carbon\Carbon;
-use Illuminate\Http\Request;
-=======
 use App\Services\GoogleSheetsService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
->>>>>>> Stashed changes
 
 class PaymentController extends Controller
 {
@@ -69,16 +64,6 @@ class PaymentController extends Controller
                 'reference' => Payment::generateReference(),
             ]));
 
-<<<<<<< Updated upstream
-        // Update member dates if paid
-        if ($data['status'] === 'paid') {
-            $member = Member::find($data['member_id']);
-            $member->start_date     = $data['period_start'];
-            $member->end_date       = $data['period_end'];
-            $member->payment_status = 'paid';
-            $member->updateMembershipStatus();
-            $member->save();
-=======
             if ($data['status'] === 'paid') {
                 $this->activateMemberForPayment($payment);
             }
@@ -88,7 +73,6 @@ class PaymentController extends Controller
 
         if ($data['status'] === 'paid') {
             $this->syncMemberToSheets($payment->member);
->>>>>>> Stashed changes
         }
 
         return redirect()->route('admin.payments.index')

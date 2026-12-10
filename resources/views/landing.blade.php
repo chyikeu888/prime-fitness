@@ -221,17 +221,16 @@
 <section class="testimonials container">
     <div class="section-heading">
         <div>
-            <div class="section-label">Testimoni</div>
-            <h2>Kata <span>Member</span> Kami</h2>
+            <div class="section-label">CERITA MEMBER</div>
+            <h2>PROGRES NYATA, <span>ENERGI NYATA</span></h2>
         </div>
-        <p>Ratusan member telah merasakan manfaat berlatih di Prime Fitness Studio.</p>
     </div>
     <div class="testimonial-grid">
         @php
         $testimonials = [
-            ['name' => 'Rizal A.', 'role' => 'Member 2 Tahun', 'quote' => 'Alat-alatnya lengkap dan terawat. Saya sudah 2 tahun di sini dan tidak pernah ada masalah. Recommended banget buat yang mau serius latihan.', 'initial' => 'R'],
-            ['name' => 'Dinda P.', 'role' => 'Member 8 Bulan', 'quote' => 'Suasananya enak, tidak terlalu ramai. Saya bisa fokus latihan tanpa distraksi. Harganya juga sangat terjangkau untuk fasilitas sebagus ini.', 'initial' => 'D'],
-            ['name' => 'Bima S.', 'role' => 'Member 1 Tahun', 'quote' => 'Sebagai pemula, staf di sini sangat membantu. Mereka sabar menjelaskan cara pakai alat yang benar. Sekarang sudah jauh lebih percaya diri latihan sendiri.', 'initial' => 'B'],
+            ['name' => 'JAUZA NABILAH.', 'role' => '7 bulan lalu', 'quote' => '“Tempatnya bagus banget, pengurusnya ramah ramah banget dan baik, bersih juga dan worth it, rekom bangett buat y pemula/ yang baru nyoba gymm, okee bangett.”', 'initial' => 'J'],
+            ['name' => 'IMEL ANDINI', 'role' => '6 bulan lalu', 'quote' => '“Gym di Prime Fitness Studio, asikkk membernya juga pada humble bangettt. Jadi, kalo ga paham tentang alat or yang lain bisa diajarin. Miminnya juga asikkk.”', 'initial' => 'I'],
+            ['name' => 'SISKA APRILIANI', 'role' => '6 bulan lalu', 'quote' => '“Alat lengkap, coach nya juga baik baik, meskipun rame terus jadi harus sabar nunggu gantian tp overall oke.”', 'initial' => 'S'],
         ];
         @endphp
         @foreach($testimonials as $t)
@@ -253,7 +252,7 @@
 {{-- ══ LOCATION ══ --}}
 <section class="location-section" id="lokasi">
     <div class="container location-grid">
-        <div class="map-card">
+        <a class="map-card" href="https://www.google.com/maps/search/?api=1&query=Prime+Fitness+Studio+Bogor" target="_blank" rel="noopener noreferrer" aria-label="Buka lokasi Prime Fitness Studio di Google Maps">
             <div class="map-lines"></div>
             <div class="map-pin">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>
@@ -262,8 +261,7 @@
                 <strong>Prime Fitness Studio</strong>
                 <small>Klik untuk buka peta</small>
             </div>
-            <a href="https://maps.google.com" target="_blank" rel="noopener" style="position:absolute;inset:0;z-index:4;"></a>
-        </div>
+        </a>
         <div class="location-copy">
             <div class="section-label">Lokasi & Jam Buka</div>
             <h2>Temukan <span>Kami</span></h2>
@@ -272,22 +270,21 @@
                 <i><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg></i>
                 <div>
                     <strong>Alamat</strong>
-                    <span>Jl. Kesehatan No. 1, Kota Anda</span>
+                    <span>Jl. Raya Bojong Nangka, Bojong Nangka, Kec. Gn. Putri, Kabupaten Bogor, Jawa Barat 16963</span>
                 </div>
             </div>
             <div class="info-row">
                 <i><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></i>
                 <div>
                     <strong>Jam Operasional</strong>
-                    <span>Senin – Jumat: 06.00 – 22.00</span>
-                    <span>Sabtu – Minggu: 07.00 – 20.00</span>
+                    <span>Senin – Minggu: 08.00 – 22.00</span>
                 </div>
             </div>
             <div class="info-row">
                 <i><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg></i>
                 <div>
                     <strong>Kontak</strong>
-                    <span>WhatsApp: 0812-XXXX-XXXX</span>
+                    <span>WhatsApp: 082360856839</span>
                 </div>
             </div>
         </div>
@@ -366,18 +363,13 @@
             </div>
             <div>
                 <h4>Jam Buka</h4>
-                <span>Senin – Jumat</span>
-                <strong>06.00 – 22.00</strong>
-                <span>Sabtu – Minggu</span>
-                <strong>07.00 – 20.00</strong>
+                <span>Senin – Minggu</span>
+                <strong>08.00 – 22.00</strong>
             </div>
             <div>
                 <h4>Kontak</h4>
-                <span>Jl. Kesehatan No. 1</span>
-                <span>Kota Anda</span>
-                <span>WhatsApp: 0812-XXXX-XXXX</span>
-                <a href="{{ route('login') }}">Area Member</a>
-                <a href="{{ route('admin.login') }}">Admin</a>
+                <span>Jl. Raya Bojong Nangka, Bojong Nangka, Kec. Gn. Putri, Kabupaten Bogor, Jawa Barat 16963</span>
+                <span>WhatsApp: 082360856839</span>
             </div>
         </div>
         <div class="footer-bottom">

@@ -11,9 +11,10 @@ class AdminAuthenticate
     public function handle(Request $request, Closure $next)
     {
         if (!Auth::guard('admin')->check()) {
-            return redirect()->route('admin.login')
-                ->with('error', 'Silakan login sebagai admin.');
+            return redirect()->route('login')
+                ->with('error', 'Silakan login sebagai admin untuk mengakses halaman ini.');
         }
+
         return $next($request);
     }
 }

@@ -3,6 +3,12 @@
 
 @section('content')
 
+@if(!empty($syncWarning))
+<div style="margin-bottom:18px;padding:12px 16px;border-radius:8px;border:1px solid rgba(251,191,36,0.35);background:rgba(251,191,36,0.08);color:#fcd34d;font-size:13px;">
+    {{ $syncWarning }}
+</div>
+@endif
+
 {{-- Stat Cards --}}
 <div class="admin-stat-grid">
     <div class="admin-stat">
@@ -21,9 +27,9 @@
         <div class="admin-stat-sub">{{ now()->format('d M Y') }}</div>
     </div>
     <div class="admin-stat">
-        <div class="admin-stat-label">Belum Bayar</div>
-        <div class="admin-stat-value red">{{ $stats['unpaid'] }}</div>
-        <div class="admin-stat-sub">perlu tindak lanjut</div>
+        <div class="admin-stat-label">Expired</div>
+        <div class="admin-stat-value red">{{ $stats['expired'] }}</div>
+        <div class="admin-stat-sub">masa aktif habis</div>
     </div>
 </div>
 
