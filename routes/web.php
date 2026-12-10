@@ -9,6 +9,7 @@ use App\Http\Controllers\Admin\MemberAnalyticsController;
 use App\Http\Controllers\Admin\MemberManageController;
 use App\Http\Controllers\Admin\PaymentController;
 use App\Http\Controllers\Admin\CheckInController;
+use App\Http\Controllers\Admin\ChatController;
 use App\Http\Controllers\Admin\MembershipPlanController;
 use App\Http\Middleware\AdminAuthenticate;
 use App\Http\Middleware\MemberAuthenticate;
@@ -74,6 +75,29 @@ Route::prefix('admin')->name('admin.')->group(function () {
         // Check-ins
         Route::get('/check-ins',  [CheckInController::class, 'index'])->name('checkins.index');
         Route::post('/check-ins', [CheckInController::class, 'store'])->name('checkins.store');
+
+        // Chat (Prima): halaman dan aksi kecil lewat fetch JSON, diteruskan ke ai-service
+        Route::prefix('chat')->name('chat.')->controller(ChatController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/percakapan', 'percakapan')->name('percakapan');
+            Route::get('/riwayat', 'riwayat')->name('riwayat');
+            Route::post('/percakapan/{tiket}/balas', 'balas')->whereNumber('tiket')->name('balas');
+            Route::post('/percakapan/{tiket}/selesai', 'selesai')->whereNumber('tiket')->name('selesai');
+            Route::get('/saran/{tiket}', 'saran')->whereNumber('tiket')->name('saran');
+            Route::get('/template', 'template')->name('template');
+            Route::post('/template', 'simpanTemplate')->name('template.store');
+            Route::put('/template/{id}', 'ubahTemplate')->whereNumber('id')->name('template.update');
+            Route::delete('/template/{id}', 'hapusTemplate')->whereNumber('id')->name('template.destroy');
+            Route::get('/orang', 'orang')->name('orang');
+            Route::get('/peluang', 'peluang')->name('peluang');
+            Route::post('/peluang/kirim', 'kirimPeluang')->name('peluang.kirim');
+            Route::post('/peluang/lewati', 'lewatiPeluang')->name('peluang.lewati');
+            Route::get('/ringkasan', 'ringkasan')->name('ringkasan');
+            Route::post('/ajari', 'ajari')->name('ajari');
+            Route::post('/abaikan', 'abaikan')->name('abaikan');
+            Route::get('/riwayat-chat', 'riwayatChat')->name('riwayat-chat');
+            Route::post('/kirim', 'kirim')->name('kirim');
+        });
 
         // Plans
         Route::get('/plans',           [MembershipPlanController::class, 'index'])->name('plans.index');

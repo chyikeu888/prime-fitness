@@ -374,6 +374,14 @@
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
             Check-in
         </a>
+        @php $chatMenunggu = app(\App\Services\AiService::class)->jumlahPerluDibalas(); @endphp
+        <a href="{{ route('admin.chat.index') }}" class="{{ request()->routeIs('admin.chat.*') ? 'active' : '' }}">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            Chat
+            @if($chatMenunggu)
+            <span id="chatNavBadge" title="{{ $chatMenunggu }} chat menunggu balasan" style="margin-left:auto;background:var(--red);color:#fff;font-size:11px;font-weight:800;min-width:22px;height:20px;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;">{{ $chatMenunggu }}</span>
+            @endif
+        </a>
     </nav>
     <div class="admin-sidebar-footer">
         <div style="color:var(--muted);font-size:10px;margin-bottom:8px;">

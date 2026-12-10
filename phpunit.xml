@@ -32,5 +32,7 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <!-- Tes tidak memanggil ai-service sungguhan; tes Chat mengisi alamatnya sendiri dengan Http::fake() -->
+        <env name="AI_SERVICE_URL" value=""/>
     </php>
 </phpunit>

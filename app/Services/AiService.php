@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Member;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -121,12 +122,42 @@ class AiService
         return $this->kirim('delete', $path, $data);
     }
 
-    protected function http(): PendingRequest
+    // ---------- angka merah menu Chat ----------
+
+    public const CACHE_PERLU_DIBALAS = 'ai.chat.perlu_dibalas';
+
+    /**
+     * Jumlah chat yang masih menunggu balasan admin (tab Perlu dibalas, belum dibalas).
+     * Disimpan 30 detik supaya sidebar tidak memanggil ai-service di setiap halaman admin.
+     * Null bila ai-service tidak bisa dihubungi (badge disembunyikan). Timeout pendek, karena
+     * sidebar tampil di semua halaman admin.
+     */
+    public function jumlahPerluDibalas(): ?int
+    {
+        return Cache::remember(static::CACHE_PERLU_DIBALAS, 30, function () {
+            $hasil = $this->kirim('get', '/admin/percakapan', ['status' => 'Baru'], 4);
+            if (!$hasil['ok']) {
+                return null;
+            }
+
+            return collect($hasil['data']['percakapan'] ?? [])
+                ->where('sudah_dibalas', false)
+                ->count();
+        });
+    }
+
+    public function lupakanJumlahPerluDibalas(): void
+    {
+        Cache::forget(static::CACHE_PERLU_DIBALAS);
+    }
+
+    protected function http(int $timeout = self::TIMEOUT_DETIK): PendingRequest
     {
         $request = Http::baseUrl(rtrim((string) config('services.ai.url'), '/'))
             ->acceptJson()
             ->asJson()
-            ->timeout(static::TIMEOUT_DETIK);
+            ->connectTimeout(min(5, $timeout))
+            ->timeout($timeout);
 
         $key = (string) config('services.ai.key');
         if ($key !== '') {
@@ -136,10 +167,14 @@ class AiService
         return $request;
     }
 
-    protected function kirim(string $method, string $path, array $data): array
+    protected function kirim(string $method, string $path, array $data, int $timeout = self::TIMEOUT_DETIK): array
     {
+        if (trim((string) config('services.ai.url')) === '') {
+            return $this->gagal(0);
+        }
+
         try {
-            $response = $this->http()->{$method}('/' . ltrim($path, '/'), $data);
+            $response = $this->http($timeout)->{$method}('/' . ltrim($path, '/'), $data);
         } catch (Throwable $e) {
             Log::warning('ai-service tidak bisa dihubungi', ['path' => $path, 'error' => $e->getMessage()]);
 
