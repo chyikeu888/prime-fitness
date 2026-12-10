@@ -32,13 +32,16 @@ class AdminDashboardController extends Controller
             }
         }
 
+        $summary = Member::calculateEndDateStats();
+
         $stats = [
-            'total_active'   => Member::where('status', 'active')->count(),
-            'expiring'       => Member::where('status', 'expiring')->count(),
+            'total_active'   => $summary['active'],
+            'expiring'       => $summary['expiring_7'],
             'checkins_today' => CheckIn::whereDate('checked_in_at', today())->count(),
-            'expired'        => Member::where('status', 'expired')->count(),
+            'expired'        => $summary['expired'],
+            'incomplete'     => $summary['incomplete'],
             'unpaid'         => Member::where('payment_status', 'unpaid')->count(),
-            'total_members'  => Member::count(),
+            'total_members'  => $summary['total'],
             'pending'        => Member::where('status', 'pending')->count(),
         ];
 

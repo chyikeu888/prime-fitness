@@ -10,7 +10,6 @@ use App\Http\Controllers\Admin\MemberManageController;
 use App\Http\Controllers\Admin\PaymentController;
 use App\Http\Controllers\Admin\CheckInController;
 use App\Http\Controllers\Admin\MembershipPlanController;
-use App\Http\Controllers\Admin\RenewalReminderController;
 use App\Http\Middleware\AdminAuthenticate;
 use App\Http\Middleware\MemberAuthenticate;
 use Illuminate\Support\Facades\Route;
@@ -74,12 +73,6 @@ Route::prefix('admin')->name('admin.')->group(function () {
         // Member Analytics
         Route::get('/analytics', [MemberAnalyticsController::class, 'index'])->name('analytics.index');
         Route::post('/analytics/send-reminder', [MemberAnalyticsController::class, 'sendReminder'])->name('analytics.send-reminder');
-
-        // Reminders
-        Route::get('/reminders',                   [RenewalReminderController::class, 'index'])->name('reminders.index');
-        Route::post('/reminders',                  [RenewalReminderController::class, 'store'])->name('reminders.store');
-        Route::patch('/reminders/{reminder}/sent', [RenewalReminderController::class, 'markSent'])->name('reminders.sent');
-        Route::delete('/reminders/{reminder}',     [RenewalReminderController::class, 'destroy'])->name('reminders.destroy');
     });
 
     Route::get('/test-google-sheets', [

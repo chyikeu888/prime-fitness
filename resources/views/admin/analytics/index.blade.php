@@ -1,5 +1,5 @@
 @extends('admin.layout')
-@section('title', 'Analitik Member')
+@section('title', 'Reminder')
 
 @push('styles')
 <style>
