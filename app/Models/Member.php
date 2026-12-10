@@ -2,11 +2,12 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\DB;
 
 class Member extends Authenticatable
 {
@@ -30,6 +31,11 @@ class Member extends Authenticatable
         'notes',
         'birth_date',
         'address',
+        'gender',
+        'height_cm',
+        'weight_kg',
+        'fitness_level',
+        'fitness_goal',
     ];
 
     protected $hidden = [
@@ -42,6 +48,8 @@ class Member extends Authenticatable
         'end_date' => 'date',
         'birth_date' => 'date',
         'last_reminder_at' => 'date',
+        'height_cm' => 'float',
+        'weight_kg' => 'float',
         'password' => 'hashed',
     ];
 
@@ -72,17 +80,29 @@ class Member extends Authenticatable
 
     public function getDaysRemainingAttribute(): int
     {
-        if (!$this->end_date) return 0;
-        $remaining = now()->diffInDays($this->end_date, false);
+        if (!$this->end_date) {
+            return 0;
+        }
+
+        $remaining = now()->startOfDay()->diffInDays($this->end_date->copy()->startOfDay(), false);
+
         return max(0, (int) $remaining);
     }
 
     public function getProgressPercentAttribute(): int
     {
-        if (!$this->start_date || !$this->end_date) return 0;
-        $total = $this->start_date->diffInDays($this->end_date);
-        if ($total <= 0) return 0;
-        $elapsed = $this->start_date->diffInDays(now());
+        if (!$this->start_date || !$this->end_date) {
+            return 0;
+        }
+
+        $total = $this->start_date->copy()->startOfDay()->diffInDays($this->end_date->copy()->startOfDay());
+
+        if ($total <= 0) {
+            return 0;
+        }
+
+        $elapsed = max(0, $this->start_date->copy()->startOfDay()->diffInDays(now()->startOfDay(), false));
+
         return min(100, (int) round(($elapsed / $total) * 100));
     }
 
@@ -104,8 +124,12 @@ class Member extends Authenticatable
 
     public function updateMembershipStatus(): void
     {
-        if (!$this->end_date) return;
+        if (!$this->end_date) {
+            return;
+        }
+
         $days = $this->days_remaining;
+
         if ($days <= 0) {
             $this->status = 'expired';
         } elseif ($days <= 7) {
@@ -113,25 +137,160 @@ class Member extends Authenticatable
         } else {
             $this->status = 'active';
         }
+
         $this->saveQuietly();
     }
 
     public static function generateMemberCode(): string
     {
-        $year = now()->year;
-        $seq = (int) (static::max('id') ?? 0) + 1;
+        $driver = DB::connection()->getDriverName();
 
-        do {
-            $code = 'PRM-' . $year . '-' . str_pad($seq, 4, '0', STR_PAD_LEFT);
-            $seq++;
-        } while (static::where('member_code', $code)->exists());
+        if ($driver === 'sqlite') {
+            $maxNumeric = static::query()
+                ->whereRaw("member_code != '' AND member_code NOT GLOB '*[^0-9]*'")
+                ->max(DB::raw('CAST(member_code AS INTEGER)'));
+        } else {
+            $maxNumeric = static::query()
+                ->whereRaw("member_code REGEXP '^[0-9]+$'")
+                ->max(DB::raw('CAST(member_code AS UNSIGNED)'));
+        }
 
-        return $code;
+        $next = (int) ($maxNumeric ?? 0) + 1;
+
+        while (static::where('member_code', (string) $next)->exists()) {
+            $next++;
+        }
+
+        return (string) $next;
+    }
+
+    public static function createWithSequentialCode(array $attributes): self
+    {
+        $attempts = 0;
+
+        while (true) {
+            $attempts++;
+
+            try {
+                return DB::transaction(function () use ($attributes) {
+                    if (DB::connection()->getDriverName() !== 'sqlite') {
+                        static::whereRaw("member_code REGEXP '^[0-9]+$'")->lockForUpdate()->max('id');
+                    }
+
+                    $attributes['member_code'] = static::generateMemberCode();
+
+                    return static::create($attributes);
+                });
+            } catch (UniqueConstraintViolationException $e) {
+                if ($attempts >= 5) {
+                    throw $e;
+                }
+            }
+        }
     }
 
     public function getInitialsAttribute(): string
     {
         $words = explode(' ', $this->full_name);
-        return strtoupper(substr($words[0], 0, 1) . (isset($words[1]) ? substr($words[1], 0, 1) : ''));
+
+        return strtoupper(
+            substr($words[0], 0, 1) .
+            (isset($words[1]) ? substr($words[1], 0, 1) : '')
+        );
+    }
+
+    public function getAgeAttribute(): ?int
+    {
+        return $this->birth_date?->age;
+    }
+
+    public function getGenderLabelAttribute(): string
+    {
+        return match ($this->gender) {
+            'male' => 'Laki-laki',
+            'female' => 'Perempuan',
+            default => 'Belum diisi',
+        };
+    }
+
+    public function getFitnessLevelLabelAttribute(): string
+    {
+        return match ($this->fitness_level) {
+            'beginner' => 'Beginner',
+            'intermediate' => 'Intermediate',
+            'advanced' => 'Advanced',
+            default => 'Belum diisi',
+        };
+    }
+
+    public function getBmiAttribute(): ?float
+    {
+        if (
+            !$this->height_cm ||
+            !$this->weight_kg ||
+            $this->height_cm <= 0 ||
+            $this->weight_kg <= 0
+        ) {
+            return null;
+        }
+
+        $heightM = $this->height_cm / 100;
+
+        return round($this->weight_kg / ($heightM * $heightM), 1);
+    }
+
+    public function getBmiCategoryAttribute(): ?array
+    {
+        $bmi = $this->bmi;
+
+        if ($bmi === null) {
+            return null;
+        }
+
+        if ($bmi < 18.5) {
+            $key = 'under';
+            $label = 'Berat badan kurang';
+        } elseif ($bmi < 25) {
+            $key = 'normal';
+            $label = 'Normal';
+        } elseif ($bmi < 30) {
+            $key = 'over';
+            $label = 'Berat badan berlebih';
+        } else {
+            $key = 'obesity';
+            $label = 'Obesitas';
+        }
+
+        $percent = max(4, min(96, round((($bmi - 14) / 24) * 100, 1)));
+
+        return [
+            'key' => $key,
+            'label' => $label,
+            'percent' => $percent,
+        ];
+    }
+
+    public function getProfileCompletionAttribute(): array
+    {
+        $items = [
+            ['label' => 'Nama lengkap', 'filled' => filled($this->full_name)],
+            ['label' => 'Umur / Tanggal lahir', 'filled' => $this->birth_date !== null],
+            ['label' => 'Gender', 'filled' => filled($this->gender)],
+            ['label' => 'Tinggi badan', 'filled' => $this->height_cm !== null && $this->height_cm > 0],
+            ['label' => 'Berat badan', 'filled' => $this->weight_kg !== null && $this->weight_kg > 0],
+            ['label' => 'Fitness level', 'filled' => filled($this->fitness_level)],
+            ['label' => 'Nomor WhatsApp', 'filled' => filled($this->phone)],
+            ['label' => 'Target latihan', 'filled' => filled($this->fitness_goal)],
+        ];
+
+        $total = count($items);
+        $completed = count(array_filter($items, fn (array $item) => $item['filled']));
+
+        return [
+            'items' => $items,
+            'completed' => $completed,
+            'total' => $total,
+            'percent' => $total > 0 ? (int) round(($completed / $total) * 100) : 0,
+        ];
     }
 }

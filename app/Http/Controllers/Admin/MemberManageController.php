@@ -111,8 +111,7 @@ class MemberManageController extends Controller
 
         $temporaryPassword = Str::password(10, symbols: false);
 
-        $member = Member::create(array_merge($data, [
-            'member_code' => Member::generateMemberCode(),
+        $member = Member::createWithSequentialCode(array_merge($data, [
             'password'    => Hash::make($temporaryPassword),
             'end_date'    => $end->toDateString(),
             'status'      => $status,

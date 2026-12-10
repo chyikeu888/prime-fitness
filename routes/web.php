@@ -5,6 +5,7 @@ use App\Http\Controllers\MemberController;
 use App\Http\Controllers\Auth\MemberRegisterController;
 use App\Http\Controllers\Auth\UnifiedLoginController;
 use App\Http\Controllers\Admin\AdminDashboardController;
+use App\Http\Controllers\Admin\MemberAnalyticsController;
 use App\Http\Controllers\Admin\MemberManageController;
 use App\Http\Controllers\Admin\PaymentController;
 use App\Http\Controllers\Admin\CheckInController;
@@ -30,6 +31,10 @@ Route::post('/register', [MemberRegisterController::class, 'register']);
 // ─── Member Area (Protected) ─────────────────────────────────────────────────
 Route::middleware(MemberAuthenticate::class)->group(function () {
     Route::get('/dashboard', [MemberController::class, 'dashboard'])->name('member.dashboard');
+
+    // Profile Member
+    Route::get('/profile', [MemberController::class, 'profile'])->name('member.profile');
+    Route::put('/profile', [MemberController::class, 'updateProfile'])->name('member.profile.update');
 });
 
 // ─── Admin Area (Protected) ──────────────────────────────────────────────────
@@ -66,6 +71,10 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::put('/plans/{plan}',    [MembershipPlanController::class, 'update'])->name('plans.update');
         Route::delete('/plans/{plan}', [MembershipPlanController::class, 'destroy'])->name('plans.destroy');
 
+        // Member Analytics
+        Route::get('/analytics', [MemberAnalyticsController::class, 'index'])->name('analytics.index');
+        Route::post('/analytics/send-reminder', [MemberAnalyticsController::class, 'sendReminder'])->name('analytics.send-reminder');
+
         // Reminders
         Route::get('/reminders',                   [RenewalReminderController::class, 'index'])->name('reminders.index');
         Route::post('/reminders',                  [RenewalReminderController::class, 'store'])->name('reminders.store');
@@ -74,8 +83,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
     });
 
     Route::get('/test-google-sheets', [
-    GoogleSheetsController::class,
-    'test',
-]);
-
+        GoogleSheetsController::class,
+        'test',
+    ]);
 });

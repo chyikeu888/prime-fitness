@@ -68,8 +68,7 @@ class MemberRegisterController extends Controller
         ]);
 
         // Selalu buat sebagai Member saja (Admin tidak bisa daftar)
-        $member = Member::create([
-            'member_code'    => Member::generateMemberCode(),
+        $member = Member::createWithSequentialCode([
             'full_name'      => $request->full_name,
             'birth_date'     => $request->birth_date,
             'address'        => $request->address,

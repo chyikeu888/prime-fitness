@@ -42,4 +42,12 @@ return [
     ],
 ],
 
+    'workout_api' => [
+        'url' => env('WORKOUT_API_URL', 'http://127.0.0.1:8001'),
+    ],
+
+    'fonnte' => [
+        'token' => env('FONNTE_TOKEN'),
+    ],
+
 ];
