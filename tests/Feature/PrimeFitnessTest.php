@@ -768,6 +768,7 @@ class PrimeFitnessTest extends TestCase
                         'password' => Hash::make('secret1234'),
                         'plan_id' => $plan->id,
                         'category' => 'general',
+                        'end_date' => now()->addDays(15)->toDateString(),
                         'status' => 'active',
                         'payment_status' => 'paid',
                     ]);
@@ -779,6 +780,7 @@ class PrimeFitnessTest extends TestCase
                         'password' => Hash::make('secret1234'),
                         'plan_id' => $plan->id,
                         'category' => 'general',
+                        'end_date' => now()->addDays(5)->toDateString(),
                         'status' => 'expiring',
                         'payment_status' => 'paid',
                     ]);
@@ -790,6 +792,7 @@ class PrimeFitnessTest extends TestCase
                         'password' => Hash::make('secret1234'),
                         'plan_id' => $plan->id,
                         'category' => 'general',
+                        'end_date' => now()->subDays(3)->toDateString(),
                         'status' => 'expired',
                         'payment_status' => 'unpaid',
                     ]);
@@ -807,7 +810,7 @@ class PrimeFitnessTest extends TestCase
         $response = $this->actingAs($admin, 'admin')->get('/admin/dashboard');
         $response->assertOk();
         $response->assertViewHas('stats', function ($stats) {
-            return $stats['total_active'] === 1
+            return $stats['total_active'] === 2
                 && $stats['expiring'] === 1
                 && $stats['checkins_today'] === 1
                 && $stats['expired'] === 1
@@ -836,6 +839,7 @@ class PrimeFitnessTest extends TestCase
             'password' => Hash::make('secret1234'),
             'plan_id' => $plan->id,
             'category' => 'general',
+            'end_date' => now()->addDays(10)->toDateString(),
             'status' => 'active',
             'payment_status' => 'paid',
         ]);
@@ -918,7 +922,7 @@ class PrimeFitnessTest extends TestCase
 
         $response = $this->actingAs($admin, 'admin')->get('/admin/analytics');
         $response->assertOk();
-        $response->assertSee('Analitik Member');
+        $response->assertSee('Reminder');
         $response->assertSee('Status Keanggotaan');
         $response->assertSee('Segmentasi Masa Keanggotaan');
         $response->assertSee('Prioritas Tindak Lanjut');
@@ -1368,6 +1372,207 @@ class PrimeFitnessTest extends TestCase
         $res->assertDontSee('<select name="member_id"', false);
         $res->assertSee('Siti Pembayaran');
         $res->assertSee('8001');
+    }
+
+    public function test_admin_dashboard_and_analytics_produce_identical_active_and_expired_counts(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-10 15:25:00'));
+        \Illuminate\Support\Facades\Cache::put('google_sheets_members_synced_recently', true, now()->addSeconds(30));
+
+        $admin = Admin::create([
+            'name' => 'Admin Consistency',
+            'email' => 'admincons_' . uniqid() . '@example.com',
+            'password' => Hash::make('secret1234'),
+        ]);
+
+        $plan = MembershipPlan::first();
+
+        $cases = [
+            ['code' => '9101', 'end_date' => '2026-12-20', 'status' => 'active'],   // +10 hari (Aktif)
+            ['code' => '9102', 'end_date' => '2026-12-15', 'status' => 'expiring'], // +5 hari (Aktif & Hampir Berakhir 0-7)
+            ['code' => '9103', 'end_date' => '2026-12-12', 'status' => 'expiring'], // +2 hari (Aktif, Hampir Berakhir 0-7, Segera Berakhir 0-3)
+            ['code' => '9104', 'end_date' => '2026-12-10', 'status' => 'expired'],  // 0 hari (hari ini -> Aktif, meski kolom status lama 'expired')
+            ['code' => '9105', 'end_date' => '2026-12-09', 'status' => 'expired'],  // -1 hari (Expired)
+            ['code' => '9106', 'end_date' => null,         'status' => 'pending'],  // belum lengkap (dipisahkan)
+        ];
+
+        foreach ($cases as $c) {
+            Member::create([
+                'member_code' => $c['code'],
+                'full_name' => 'Konsisten ' . $c['code'],
+                'phone' => '08120000' . $c['code'],
+                'password' => Hash::make('secret1234'),
+                'plan_id' => $plan->id,
+                'category' => 'general',
+                'end_date' => $c['end_date'],
+                'status' => $c['status'],
+                'payment_status' => 'paid',
+            ]);
+        }
+
+        $dash = $this->actingAs($admin, 'admin')->get('/admin/dashboard');
+        $dash->assertOk();
+        $dashStats = $dash->viewData('stats');
+
+        $analytics = $this->actingAs($admin, 'admin')->get('/admin/analytics');
+        $analytics->assertOk();
+
+        // Member Aktif & Expired harus identik di kedua halaman (4 aktif, 1 expired, 1 belum lengkap)
+        $this->assertSame(4, $dashStats['total_active']);
+        $this->assertSame(1, $dashStats['expired']);
+        $this->assertSame(3, $dashStats['expiring']); // 0-7 hari (+5, +2, 0)
+        $this->assertSame(1, $dashStats['incomplete']);
+
+        $this->assertSame($dashStats['total_active'], $analytics->viewData('activeCount'));
+        $this->assertSame($dashStats['expired'], $analytics->viewData('expiredCount'));
+        $this->assertSame(2, $analytics->viewData('expiringSoonCount')); // 0-3 hari (+2, 0)
+        $this->assertSame(1, $analytics->viewData('incompleteCount'));
+
+        $this->travelBack();
+    }
+
+    public function test_member_qr_code_is_unique_tamper_proof_and_integrates_with_admin_checkin(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-10 17:20:00'));
+
+        $admin = Admin::create([
+            'name' => 'Admin QR Checkin',
+            'email' => 'adminqr_' . uniqid() . '@example.com',
+            'password' => Hash::make('secret1234'),
+        ]);
+
+        $plan = MembershipPlan::first();
+
+        $activeMember = Member::create([
+            'member_code' => '9201',
+            'full_name' => 'QR Aktif',
+            'phone' => '081200009201',
+            'password' => Hash::make('secret1234'),
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'end_date' => '2026-12-20',
+            'status' => 'active',
+            'payment_status' => 'paid',
+        ]);
+
+        $expiredMember = Member::create([
+            'member_code' => '9202',
+            'full_name' => 'Cahaya Putri',
+            'phone' => '081200009202',
+            'password' => Hash::make('secret1234'),
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'end_date' => '2026-12-05',
+            'status' => 'expired',
+            'payment_status' => 'unpaid',
+        ]);
+
+        $pendingMember = Member::create([
+            'member_code' => '9203',
+            'full_name' => 'Member Baru Pending',
+            'phone' => '081200009203',
+            'password' => Hash::make('secret1234'),
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'end_date' => null,
+            'status' => 'pending',
+            'payment_status' => 'unpaid',
+        ]);
+
+        // 1. Token unik tersimpan di DB & payload berbeda tiap member
+        $this->assertNotEmpty($activeMember->qr_token);
+        $this->assertNotEmpty($expiredMember->qr_token);
+        $this->assertNotSame($activeMember->qr_token, $expiredMember->qr_token);
+        $this->assertNotSame($activeMember->qr_payload, $expiredMember->qr_payload);
+
+        // 2. Halaman Profil menampilkan QR Code menggantikan tombol Edit Profile & Lihat Paket di hero
+        $profileRes = $this->actingAs($activeMember, 'member')->get('/profile');
+        $profileRes->assertOk();
+        $profileRes->assertSee('id="memberQrBox"', false);
+        $profileRes->assertSee($activeMember->qr_payload, false);
+        $profileRes->assertSee('QR CHECK-IN');
+        $profileRes->assertDontSee('Lihat Paket');
+
+        // 3. Scan QR member aktif di halaman Check-in -> allowed
+        $okScan = $this->actingAs($admin, 'admin')
+            ->from('/admin/check-ins')
+            ->post('/admin/check-ins', [
+                'member_code' => $activeMember->qr_payload,
+            ]);
+        $okScan->assertRedirect('/admin/check-ins');
+        $okScan->assertSessionHas('success');
+        $this->assertDatabaseHas('check_ins', [
+            'member_id'     => $activeMember->id,
+            'access_status' => 'allowed',
+            'notes'         => 'QR Scan',
+        ]);
+
+        // 4. Scan QR member expired -> popup AKSES DITOLAK (MASA AKTIF HABIS), TIDAK masuk DB & riwayat
+        $expiredScan = $this->actingAs($admin, 'admin')
+            ->followingRedirects()
+            ->from('/admin/check-ins')
+            ->post('/admin/check-ins', [
+                'member_code' => $expiredMember->qr_payload,
+            ]);
+        $expiredScan->assertOk();
+        $expiredScan->assertSee('id="checkinDeniedModal"', false);
+        $expiredScan->assertSee('AKSES DITOLAK');
+        $expiredScan->assertSee('MASA AKTIF HABIS');
+        $expiredScan->assertSee('Cahaya Putri');
+        $expiredScan->assertSee('9202');
+        $expiredScan->assertSee('TUTUP');
+        $expiredScan->assertDontSee('Hubungi Admin');
+        $this->assertDatabaseMissing('check_ins', [
+            'member_id' => $expiredMember->id,
+        ]);
+
+        // 4b. Scan QR member belum berlangganan (pending) -> popup AKSES DITOLAK (BELUM BERLANGGANAN), TIDAK masuk DB
+        $pendingScan = $this->actingAs($admin, 'admin')
+            ->followingRedirects()
+            ->from('/admin/check-ins')
+            ->post('/admin/check-ins', [
+                'member_code' => $pendingMember->qr_payload,
+            ]);
+        $pendingScan->assertOk();
+        $pendingScan->assertSee('id="checkinDeniedModal"', false);
+        $pendingScan->assertSee('AKSES DITOLAK');
+        $pendingScan->assertSee('BELUM BERLANGGANAN');
+        $pendingScan->assertSee('Member Baru Pending');
+        $pendingScan->assertSee('9203');
+        $pendingScan->assertSee('TUTUP');
+        $pendingScan->assertDontSee('Hubungi Admin');
+        $this->assertDatabaseMissing('check_ins', [
+            'member_id' => $pendingMember->id,
+        ]);
+
+        // 4c. Riwayat Check-in Terbaru di profil: member aktif punya riwayat BERHASIL, member expired/pending tetap kosong
+        $activeProfile = $this->actingAs($activeMember->fresh(), 'member')->get('/profile');
+        $activeProfile->assertOk();
+        $activeProfile->assertSee('QR Scan');
+        $activeProfile->assertSee('BERHASIL');
+        $activeProfile->assertSee('10 Dec 2026');
+
+        $expiredProfile = $this->actingAs($expiredMember->fresh(), 'member')->get('/profile');
+        $expiredProfile->assertOk();
+        $expiredProfile->assertSee('Belum ada riwayat check-in');
+        $expiredProfile->assertDontSee('DITOLAK');
+
+        // 5. QR dipalsukan -> ditolak & tidak mencatat check-in
+        $beforeCount = \App\Models\CheckIn::count();
+        $forged = 'PFM1.' . $activeMember->qr_token . '.0000000000000000';
+        $forgedScan = $this->actingAs($admin, 'admin')
+            ->from('/admin/check-ins')
+            ->post('/admin/check-ins', [
+                'member_code' => $forged,
+            ]);
+        $forgedScan->assertRedirect('/admin/check-ins');
+        $forgedScan->assertSessionHas('error');
+        $this->assertSame($beforeCount, \App\Models\CheckIn::count());
+
+        // 6. Halaman Pengingat (/admin/reminders) sudah dihapus
+        $this->actingAs($admin, 'admin')->get('/admin/reminders')->assertStatus(404);
+
+        $this->travelBack();
     }
 
     public function test_member_payment_nav_is_placed_between_beranda_and_profil(): void
