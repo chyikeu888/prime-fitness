@@ -1,0 +1,23 @@
+{
+  "model_version": "intent-v2",
+  "model_name": "Model 1",
+  "approach": "TF-IDF + Logistic Regression",
+  "base_model": null,
+  "labels": [
+    "informasi_gym",
+    "informasi_kebugaran",
+    "periksa_status_membership",
+    "butuh_admin",
+    "sapaan",
+    "luar_konteks"
+  ],
+  "confidence_threshold": 0.5431,
+  "normalization": "lowercase; huruf berulang 3+ menjadi 2; spasi dirapikan",
+  "e5_query_prefix": null,
+  "max_length": null,
+  "test_metrics": {
+    "macro_f1": 0.8958,
+    "direct_route_coverage": 0.7107,
+    "top2_accuracy": 0.9504
+  }
+}
