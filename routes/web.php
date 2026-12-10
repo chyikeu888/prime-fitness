@@ -10,6 +10,7 @@ use App\Http\Controllers\Admin\MemberManageController;
 use App\Http\Controllers\Admin\PaymentController;
 use App\Http\Controllers\Admin\CheckInController;
 use App\Http\Controllers\Admin\ChatController;
+use App\Http\Controllers\PrimaController;
 use App\Http\Controllers\Admin\MembershipPlanController;
 use App\Http\Middleware\AdminAuthenticate;
 use App\Http\Middleware\MemberAuthenticate;
@@ -42,6 +43,16 @@ Route::middleware(MemberAuthenticate::class)->group(function () {
     // Profile Member
     Route::get('/profile', [MemberController::class, 'profile'])->name('member.profile');
     Route::put('/profile', [MemberController::class, 'updateProfile'])->name('member.profile.update');
+
+    // Prima (chatbot) di dashboard member: fetch JSON, diteruskan ke ai-service
+    Route::prefix('prima')->name('member.prima.')->controller(PrimaController::class)->group(function () {
+        Route::post('/buka', 'buka')->name('buka');
+        Route::post('/chat', 'chat')->name('chat');
+        Route::post('/menu', 'menu')->name('menu');
+        Route::post('/kembali', 'kembali')->name('kembali');
+        Route::get('/riwayat', 'riwayat')->name('riwayat');
+        Route::get('/pesan-baru', 'pesanBaru')->name('pesan-baru');
+    });
 });
 
 // ─── Admin Area (Protected) ──────────────────────────────────────────────────
