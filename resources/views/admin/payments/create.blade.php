@@ -20,6 +20,17 @@
             @endforeach
         </select>
     </div>
+    <div class="form-group">
+        <label>Paket Membership (Opsional)</label>
+        <select name="plan_id" class="form-control">
+            <option value="">— Tidak mengubah paket / manual —</option>
+            @foreach($plans as $plan)
+            <option value="{{ $plan->id }}" {{ (int) old('plan_id', $preselectedMember?->plan_id) === (int) $plan->id ? 'selected' : '' }}>
+                {{ $plan->name }} ({{ $plan->duration_months }} bulan)
+            </option>
+            @endforeach
+        </select>
+    </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
         <div class="form-group">
             <label>Nominal (Rp) *</label>

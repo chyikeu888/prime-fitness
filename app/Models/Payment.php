@@ -4,30 +4,42 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Str;
 
 class Payment extends Model
 {
     protected $fillable = [
         'reference',
         'member_id',
+        'plan_id',
         'amount',
         'status',
         'method',
         'paid_at',
         'period_start',
         'period_end',
+        'proof_path',
+        'proof_uploaded_at',
+        'member_confirmed_at',
     ];
 
     protected $casts = [
         'paid_at' => 'date',
         'period_start' => 'date',
         'period_end' => 'date',
+        'proof_uploaded_at' => 'datetime',
+        'member_confirmed_at' => 'datetime',
         'amount' => 'integer',
     ];
 
     public function member(): BelongsTo
     {
         return $this->belongsTo(Member::class);
+    }
+
+    public function plan(): BelongsTo
+    {
+        return $this->belongsTo(MembershipPlan::class, 'plan_id');
     }
 
     public function getAmountFormattedAttribute(): string
@@ -55,8 +67,17 @@ class Payment extends Model
         };
     }
 
+    public function hasProof(): bool
+    {
+        return !empty($this->proof_path);
+    }
+
     public static function generateReference(): string
     {
-        return 'PAY-' . now()->format('Ymd') . '-' . strtoupper(substr(uniqid(), -6));
+        do {
+            $reference = 'PAY-' . now()->format('Ymd') . '-' . strtoupper(Str::random(6));
+        } while (static::where('reference', $reference)->exists());
+
+        return $reference;
     }
 }

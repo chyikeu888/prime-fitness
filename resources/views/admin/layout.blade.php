@@ -104,7 +104,7 @@
         }
         .badge-active { background: rgba(41,194,236,.12); color: var(--cyan); }
         .badge-expiring { background: rgba(255,160,0,.12); color: #ffa000; }
-        .badge-expired, .badge-blocked, .badge-unpaid { background: rgba(226,59,59,.12); color: var(--red); }
+        .badge-expired, .badge-blocked, .badge-unpaid, .badge-cancelled { background: rgba(226,59,59,.12); color: var(--red); }
         .badge-pending { background: rgba(159,178,189,.1); color: var(--muted); }
         .badge-paid, .badge-allowed { background: rgba(41,194,236,.12); color: var(--cyan); }
         .badge-cash { background: rgba(100,180,100,.12); color: #7ec87e; }

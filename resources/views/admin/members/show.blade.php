@@ -107,7 +107,7 @@
     <div class="admin-table-wrap">
         <table>
             <thead>
-                <tr><th>Referensi</th><th>Nominal</th><th>Metode</th><th>Status</th><th>Periode</th><th>Tanggal</th></tr>
+                <tr><th>Referensi</th><th>Nominal</th><th>Metode</th><th>Status</th><th>Bukti</th><th>Periode</th><th>Tanggal</th></tr>
             </thead>
             <tbody>
                 @forelse($member->payments as $pay)
@@ -116,11 +116,18 @@
                     <td style="color:var(--cyan);font-weight:700;">{{ $pay->amount_formatted }}</td>
                     <td><span class="badge badge-{{ $pay->method }}">{{ $pay->method_label }}</span></td>
                     <td><span class="badge badge-{{ $pay->status }}">{{ $pay->status_label }}</span></td>
+                    <td>
+                        @if($pay->hasProof())
+                            <a href="{{ route('admin.payments.proof', $pay) }}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm" style="border-color:rgba(41,194,236,0.45);color:var(--cyan);">Lihat Bukti</a>
+                        @else
+                            <span style="color:var(--muted);font-size:11px;">—</span>
+                        @endif
+                    </td>
                     <td style="color:var(--muted);font-size:11px;">{{ $pay->period_start->format('d M') }} – {{ $pay->period_end->format('d M Y') }}</td>
                     <td style="color:var(--muted);font-size:11px;">{{ $pay->paid_at?->format('d M Y') ?? '—' }}</td>
                 </tr>
                 @empty
-                <tr><td colspan="6" style="text-align:center;color:var(--muted);padding:30px;">Belum ada riwayat pembayaran.</td></tr>
+                <tr><td colspan="7" style="text-align:center;color:var(--muted);padding:30px;">Belum ada riwayat pembayaran.</td></tr>
                 @endforelse
             </tbody>
         </table>

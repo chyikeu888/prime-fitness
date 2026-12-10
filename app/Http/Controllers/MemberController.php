@@ -2,8 +2,16 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\MembershipPlan;
+use App\Models\Payment;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+<<<<<<< Updated upstream
+=======
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+>>>>>>> Stashed changes
 
 class MemberController extends Controller
 {
@@ -15,4 +23,262 @@ class MemberController extends Controller
 
         return view('member.dashboard', compact('member'));
     }
+<<<<<<< Updated upstream
 }
+=======
+
+    private function resolveWorkoutTarget(string $type): string
+    {
+        return match ($type) {
+            'Cardio'                                     => '20–30 menit',
+            'Stretching'                                 => '3 set × 30 detik',
+            'Powerlifting', 'Weightlifting', 'Strongman' => '4 set × 5–8 repetisi',
+            default                                      => '3 set × 10–12 repetisi',
+        };
+    }
+
+    private function datasetEquipmentByBodyPart(): array
+    {
+        return [
+            'Upper Body' => ['Bands', 'Barbell', 'Body Only', 'Cable', 'Dumbbell', 'E-Z Curl Bar', 'Kettlebells', 'Machine', 'Smith Machine', 'Leg Press Machine', 'Lat Pulldown Machine', 'Row Machine', 'Chest Press Machine', 'Shoulder Press Machine', 'Pec Deck / Fly Machine', 'Calf Machine'],
+            'Lower Body' => ['Bands', 'Barbell', 'Body Only', 'Cable', 'Dumbbell', 'Kettlebells', 'Machine', 'Smith Machine', 'Hack Squat Machine', 'Leg Press Machine', 'Leg Extension Machine', 'Leg Curl Machine', 'Calf Machine'],
+            'Biceps' => ['Bands', 'Barbell', 'Body Only', 'Cable', 'Dumbbell', 'E-Z Curl Bar', 'Machine', 'Smith Machine'],
+            'Chest' => ['Bands', 'Barbell', 'Body Only', 'Cable', 'Dumbbell', 'E-Z Curl Bar', 'Kettlebells', 'Machine', 'Smith Machine', 'Chest Press Machine', 'Pec Deck / Fly Machine'],
+            'Forearms' => ['Bands', 'Barbell', 'Body Only', 'Cable', 'Dumbbell', 'Kettlebells'],
+            'Glutes' => ['Bands', 'Barbell', 'Body Only', 'Cable', 'Dumbbell', 'Kettlebells', 'Machine'],
+            'Hamstrings' => ['Bands', 'Barbell', 'Body Only', 'Cable', 'Dumbbell', 'Kettlebells', 'Machine', 'Smith Machine', 'Leg Extension Machine', 'Leg Curl Machine'],
+            'Lats' => ['Bands', 'Barbell', 'Body Only', 'Cable', 'Dumbbell', 'Kettlebells', 'Machine', 'Smith Machine', 'Lat Pulldown Machine', 'Row Machine'],
+            'Lower Back' => ['Bands', 'Barbell', 'Body Only', 'Cable', 'Dumbbell', 'Kettlebells', 'Machine'],
+            'Middle Back' => ['Bands', 'Barbell', 'Body Only', 'Cable', 'Dumbbell', 'Kettlebells', 'Machine', 'Smith Machine', 'Lat Pulldown Machine', 'Row Machine'],
+            'Triceps' => ['Bands', 'Barbell', 'Body Only', 'Cable', 'Dumbbell', 'E-Z Curl Bar', 'Kettlebells', 'Machine', 'Smith Machine'],
+            'Shoulders' => ['Bands', 'Barbell', 'Body Only', 'Cable', 'Dumbbell', 'E-Z Curl Bar', 'Kettlebells', 'Machine', 'Smith Machine', 'Leg Press Machine', 'Shoulder Press Machine', 'Pec Deck / Fly Machine'],
+            'Abdominals' => ['Bands', 'Barbell', 'Body Only', 'Cable', 'Dumbbell', 'Kettlebells', 'Machine', 'Smith Machine'],
+        ];
+    }
+
+    public function payments(Request $request)
+    {
+        $member = Auth::guard('member')->user();
+        $member->load('plan');
+        $member->updateMembershipStatus();
+
+        $plans = MembershipPlan::active()->orderBy('duration_months')->get();
+        $payments = $member->payments()
+            ->with('plan')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->get();
+
+        $pendingPayment = $payments->firstWhere('status', 'pending');
+
+        $requestedPlanId = (int) $request->query('plan', 0);
+        $selectedPlan = ($requestedPlanId > 0 ? $plans->firstWhere('id', $requestedPlanId) : null)
+            ?? ($pendingPayment?->plan_id ? $plans->firstWhere('id', $pendingPayment->plan_id) : null)
+            ?? ($member->plan_id ? $plans->firstWhere('id', $member->plan_id) : null)
+            ?? $plans->first();
+
+        $periodStart = ($member->end_date && $member->end_date->isFuture())
+            ? $member->end_date->copy()->startOfDay()
+            : today();
+
+        return view('member.payments', compact(
+            'member',
+            'plans',
+            'payments',
+            'pendingPayment',
+            'selectedPlan',
+            'periodStart'
+        ));
+    }
+
+    public function storePayment(Request $request)
+    {
+        $member = Auth::guard('member')->user();
+
+        if ($member->payments()->where('status', 'pending')->exists()) {
+            return redirect()->route('member.payments')
+                ->with('error', 'Anda masih memiliki tagihan yang menunggu pembayaran. Silakan selesaikan atau batalkan tagihan tersebut terlebih dahulu.');
+        }
+
+        $validated = $request->validate([
+            'plan_id' => 'required|exists:membership_plans,id',
+            'method'  => 'required|in:cash,qris',
+        ], [
+            'plan_id.required' => 'Pilih paket membership terlebih dahulu.',
+            'plan_id.exists'   => 'Paket membership tidak ditemukan.',
+            'method.required'  => 'Pilih metode pembayaran terlebih dahulu.',
+            'method.in'        => 'Metode pembayaran harus Tunai atau QRIS.',
+        ]);
+
+        $plan = MembershipPlan::active()->findOrFail($validated['plan_id']);
+        $amount = $member->category === 'student' ? $plan->student_price : $plan->general_price;
+        $method = $validated['method'];
+
+        $periodStart = ($member->end_date && $member->end_date->isFuture())
+            ? $member->end_date->copy()->startOfDay()
+            : today();
+        $periodEnd = $periodStart->copy()->addMonths($plan->duration_months);
+
+        Payment::create([
+            'reference'    => Payment::generateReference(),
+            'member_id'    => $member->id,
+            'plan_id'      => $plan->id,
+            'amount'       => $amount,
+            'status'       => 'pending',
+            'method'       => $method,
+            'paid_at'      => null,
+            'period_start' => $periodStart->toDateString(),
+            'period_end'   => $periodEnd->toDateString(),
+        ]);
+
+        $successMessage = $method === 'cash'
+            ? 'Tagihan pembayaran Tunai berhasil dibuat. Silakan bayar langsung di lokasi gym untuk dikonfirmasi admin.'
+            : 'Tagihan QRIS berhasil dibuat. Silakan lakukan pembayaran lalu klik "Pembayaran Selesai".';
+
+        return redirect()->route('member.payments')
+            ->with('success', $successMessage);
+    }
+
+    public function completePayment(Payment $payment)
+    {
+        $member = Auth::guard('member')->user();
+
+        if ((int) $payment->member_id !== (int) $member->id) {
+            abort(403);
+        }
+
+        if ($payment->status === 'cancelled') {
+            return redirect()->route('member.payments')
+                ->with('error', 'Tagihan yang sudah dibatalkan tidak dapat diselesaikan.');
+        }
+
+        if (!$payment->member_confirmed_at) {
+            $payment->update([
+                'member_confirmed_at' => now(),
+            ]);
+        }
+
+        $payment->loadMissing('plan');
+
+        if ($payment->method === 'qris') {
+            return redirect()->route('member.payments')
+                ->with('qris_fullscreen_success', $this->buildQrisSuccessPayload($payment, $member, $payment->plan));
+        }
+
+        return redirect()->route('member.payments')
+            ->with('success', 'Konfirmasi pembayaran Tunai telah dicatat. Silakan tunjukkan ke admin di kasir.');
+    }
+
+    public function paymentProof(Payment $payment)
+    {
+        $member = Auth::guard('member')->user();
+
+        if ((int) $payment->member_id !== (int) $member->id) {
+            abort(403);
+        }
+
+        if (!$payment->proof_path || !Storage::disk('public')->exists($payment->proof_path)) {
+            abort(404);
+        }
+
+        return Storage::disk('public')->response($payment->proof_path);
+    }
+
+    private function buildQrisSuccessPayload(Payment $payment, $member, $plan = null): array
+    {
+        return [
+            'reference' => $payment->reference,
+            'member'    => $member->full_name,
+            'plan'      => $plan?->name ?? ($member->plan?->name ?? 'Membership'),
+            'amount'    => 'Rp' . number_format($payment->amount, 0, ',', '.'),
+        ];
+    }
+
+    public function cancelPayment(Payment $payment)
+    {
+        $member = Auth::guard('member')->user();
+
+        if ((int) $payment->member_id !== (int) $member->id) {
+            abort(403);
+        }
+
+        if ($payment->status !== 'pending') {
+            return redirect()->route('member.payments')
+                ->with('error', 'Hanya tagihan berstatus menunggu yang dapat dibatalkan.');
+        }
+
+        $payment->update([
+            'status' => 'cancelled',
+        ]);
+
+        return redirect()->route('member.payments')
+            ->with('success', 'Tagihan pembayaran QRIS berhasil dibatalkan.');
+    }
+
+    public function profile()
+    {
+        $member = Auth::guard('member')->user();
+        $member->load('plan');
+        $member->updateMembershipStatus();
+
+        $totalCheckIns = $member->checkIns()
+            ->where('access_status', 'allowed')
+            ->count();
+
+        $monthCheckIns = $member->checkIns()
+            ->where('access_status', 'allowed')
+            ->whereYear('checked_in_at', now()->year)
+            ->whereMonth('checked_in_at', now()->month)
+            ->count();
+
+        $recentCheckIns = $member->checkIns()
+            ->latest('checked_in_at')
+            ->limit(5)
+            ->get();
+
+        $completion = $member->profile_completion;
+        $bmi = $member->bmi;
+        $bmiCategory = $member->bmi_category;
+
+        return view('member.profile', compact(
+            'member',
+            'totalCheckIns',
+            'monthCheckIns',
+            'recentCheckIns',
+            'completion',
+            'bmi',
+            'bmiCategory'
+        ));
+    }
+
+    public function updateProfile(Request $request)
+    {
+        $member = Auth::guard('member')->user();
+
+        $validated = $request->validate([
+            'full_name'     => 'required|string|max:255',
+            'phone'         => 'required|string|max:20',
+            'birth_date'    => 'nullable|date|before:today',
+            'address'       => 'nullable|string|max:1000',
+            'gender'        => 'nullable|in:male,female',
+            'height_cm'     => 'nullable|numeric|min:80|max:250',
+            'weight_kg'     => 'nullable|numeric|min:20|max:300',
+            'fitness_level' => 'nullable|in:beginner,intermediate,advanced',
+            'fitness_goal'  => 'nullable|string|max:500',
+        ], [
+            'full_name.required' => 'Nama lengkap wajib diisi.',
+            'phone.required'     => 'Nomor WhatsApp wajib diisi.',
+            'birth_date.before'  => 'Tanggal lahir harus sebelum hari ini.',
+            'height_cm.min'      => 'Tinggi badan minimal 80 cm.',
+            'height_cm.max'      => 'Tinggi badan maksimal 250 cm.',
+            'weight_kg.min'      => 'Berat badan minimal 20 kg.',
+            'weight_kg.max'      => 'Berat badan maksimal 300 kg.',
+        ]);
+
+        $member->update($validated);
+
+        return redirect()->route('member.profile')
+            ->with('success', 'Profil member berhasil diperbarui.');
+    }
+}
+>>>>>>> Stashed changes
