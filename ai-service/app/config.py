@@ -39,3 +39,15 @@ BATAS_DIAM_ADMIN_JAM = float(os.getenv("BATAS_DIAM_ADMIN_JAM", "2"))
 # Jam layanan admin (asumsi simulasi, dokumen Template bagian L)
 JAM_ADMIN_BUKA = 8
 JAM_ADMIN_TUTUP = 21
+
+# WhatsApp lewat Fonnte (gateway tidak resmi, https://docs.fonnte.com), khusus pengingat membership.
+# FONNTE_TOKEN kosong = WA nonaktif. Token tidak pernah ditulis ke log.
+FONNTE_TOKEN = os.getenv("FONNTE_TOKEN", "").strip()
+FONNTE_URL = "https://api.fonnte.com/send"
+WA_TIMEOUT_DETIK = 15
+WA_JEDA_DETIK = 3  # jeda antarpesan supaya nomor pengirim tidak dianggap spam
+# Nomor WA admin untuk link https://wa.me/<WA_ADMIN> di pesan pengingat (kosong = tanpa link)
+WA_ADMIN = os.getenv("WA_ADMIN", "").strip()
+# PENGAMAN DEMO: WA hanya dikirim ke nomor di daftar ini (dipisah koma). Kosong = tidak dikirim ke siapa pun,
+# karena data member tiruan memakai nomor karangan yang bisa saja milik orang sungguhan.
+WA_NOMOR_UJI = [n.strip() for n in os.getenv("WA_NOMOR_UJI", "").split(",") if n.strip()]

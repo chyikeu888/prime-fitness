@@ -7,7 +7,8 @@ Endpoint utama:
 - `POST /menu`: tombol menu utama dan perintah `/start`, `/menu`, `/admin`
 - `POST /link-account`: hubungkan akun chat dengan member lewat nomor HP
 - `POST /handoff/start`, `POST /handoff/end`, `POST /handoff/reply`, `POST /handoff/notif`, `GET /handoff`: tiket dan mode admin
-- `GET /reminders/due`, `POST /reminders/sent`: pengingat P1–P4
+- `GET /reminders/due`, `POST /reminders/sent`: pengingat P1–P4 (Telegram)
+- `POST /reminders/kirim-wa`: pengingat P1–P4 lewat WhatsApp (Fonnte), hanya ke `WA_NOMOR_UJI`
 - `GET /logs`: log terakhir (demo) · `GET /docs`: Swagger
 
 ## Menjalankan di laptop (Windows, terminal VS Code)
@@ -103,6 +104,27 @@ Pengingat membership otomatis (`app/reminders.py`) untuk member yang akun chat-n
 - Setiap jenis dikirim sekali per tanggal berakhir (tabel `pengingat_terkirim`).
 - Endpoint: `GET /reminders/due?tanggal=YYYY-MM-DD` (`tanggal` opsional untuk simulasi) dan `POST /reminders/sent` (dengan `message_id`). Setiap item berisi `text`, `buttons` (Chat Admin), dan `message_kind="pengingat"`.
 - Bot mengirim otomatis setiap hari pukul 09.00 WIB selama bot berjalan.
+
+### Pengingat lewat WhatsApp (Fonnte)
+
+Chatbot tetap di Telegram, tetapi pengingat P1–P4 juga dikirim lewat WhatsApp memakai Fonnte
+(gateway tidak resmi, `app/wa_fonnte.py`).
+
+- Sumbernya semua member di data member yang punya nomor HP (tidak perlu akun Telegram terhubung).
+  Catatan terkirim memakai `user_id` `wa:<no_hp>`, jadi terpisah dari Telegram dan tetap sekali per
+  jenis per tanggal berakhir.
+- Teks sama dengan Telegram dalam format WA (`*tebal*`). Tombol Chat Admin diganti satu baris link
+  `https://wa.me/<WA_ADMIN>`.
+- `.env`: `FONNTE_TOKEN` (kosong = WA nonaktif), `WA_ADMIN`, dan `WA_NOMOR_UJI`.
+- **Pengaman demo:** WA hanya dikirim ke nomor di `WA_NOMOR_UJI` (dipisah koma). Kosong = tidak dikirim
+  ke siapa pun, karena data member tiruan memakai nomor karangan.
+- Endpoint: `POST /reminders/kirim-wa?tanggal=YYYY-MM-DD` (`tanggal` opsional). Jeda 3 detik antarpesan,
+  hanya yang berhasil yang ditandai terkirim dan dicatat di log. Respons berisi jumlah `terkirim`,
+  `gagal`, dan `dilewati` beserta `detail`.
+- Job harian 09.00 WIB dan `/cek_pengingat` di bot ikut memanggil endpoint ini; `/cek_pengingat`
+  menampilkan ringkasan WA ke admin.
+- Balasan member atas pengingat WA masuk ke WhatsApp nomor pengirim dan dibaca manual (webhook Fonnte
+  belum dipakai).
 
 ## Dashboard
 

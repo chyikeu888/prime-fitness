@@ -36,6 +36,8 @@ REAKSI_TERKIRIM = "👍"  # Telegram tidak menyediakan reaksi tanda centang
 TOMBOL_PER_BARIS = 2
 # Jenis pesan non-teks yang bisa diberi caption saat disalin
 BISA_CAPTION = ("photo", "document", "video", "audio", "voice", "animation")
+# Pengiriman WA berjeda 3 detik antarpesan (timeout Fonnte 15 detik per pesan), jadi butuh waktu lebih lama
+WA_TIMEOUT_DETIK = 600
 
 
 # ---------- bantuan ----------
@@ -75,13 +77,14 @@ def markup(buttons: list[dict]):
     return InlineKeyboardMarkup([tombol[i:i + TOMBOL_PER_BARIS] for i in range(0, len(tombol), TOMBOL_PER_BARIS)])
 
 
-async def panggil(path: str, data: dict | None = None, metode: str = "POST") -> dict | list | None:
+async def panggil(path: str, data: dict | None = None, metode: str = "POST", params: dict | None = None,
+                  timeout: float = 40) -> dict | list | None:
     try:
-        async with httpx.AsyncClient(timeout=40) as c:
+        async with httpx.AsyncClient(timeout=timeout) as c:
             if metode == "GET":
                 r = await c.get(f"{AI_URL}{path}", params=data)
             else:
-                r = await c.post(f"{AI_URL}{path}", json=data)
+                r = await c.post(f"{AI_URL}{path}", json=data, params=params)
             return r.json()
     except Exception as e:
         log.error("Layanan AI tidak bisa dihubungi (%s): %s", path, e)
@@ -312,18 +315,48 @@ async def kirim_pengingat(context: ContextTypes.DEFAULT_TYPE, tanggal: str | Non
     return terkirim
 
 
+async def kirim_pengingat_wa(tanggal: str | None = None) -> dict | None:
+    """Minta layanan AI mengirim pengingat lewat WhatsApp (Fonnte). Hanya ke nomor di WA_NOMOR_UJI."""
+    h = await panggil("/reminders/kirim-wa", params={"tanggal": tanggal} if tanggal else None,
+                      timeout=WA_TIMEOUT_DETIK)
+    if berhasil(h):
+        log.info("Pengingat WA: %s terkirim, %s gagal, %s dilewati", h["terkirim"], h["gagal"], h["dilewati"])
+    return h
+
+
+def ringkasan_wa(h) -> str:
+    """Ringkasan pengiriman WA untuk admin. Yang dilewati (bukan nomor uji) hanya dihitung."""
+    if h is None:
+        return "WhatsApp: layanan AI tidak bisa dihubungi."
+    if not berhasil(h):
+        return f"WhatsApp: {h['error'].get('message', 'gagal')}" if isinstance(h, dict) else "WhatsApp: gagal."
+    if not h.get("aktif"):
+        return f"WhatsApp nonaktif (FONNTE_TOKEN kosong). {h['dilewati']} pengingat jatuh tempo tidak dikirim."
+    baris = [f"WhatsApp: {h['terkirim']} terkirim, {h['gagal']} gagal, "
+             f"{h['dilewati']} dilewati (bukan nomor di WA_NOMOR_UJI)."]
+    for d in h.get("detail", []):
+        if d["status"] == "terkirim":
+            baris.append(f"- {d['jenis']} ke {d['nama']} ({d['no_hp']}): terkirim")
+        elif d["status"] == "gagal":
+            baris.append(f"- {d['jenis']} ke {d['nama']} ({d['no_hp']}): gagal, {d['alasan']}")
+    return "\n".join(baris)
+
+
 async def job_pengingat(context: ContextTypes.DEFAULT_TYPE):
     await kirim_pengingat(context)
+    await kirim_pengingat_wa()
 
 
 async def cmd_cek_pengingat(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Untuk simulasi: /cek_pengingat atau /cek_pengingat 2026-12-09. Khusus ADMIN_CHAT_ID."""
+    """Untuk simulasi: /cek_pengingat atau /cek_pengingat 2026-12-09. Khusus ADMIN_CHAT_ID.
+    Mengirim pengingat Telegram, lalu WhatsApp (hanya ke nomor di WA_NOMOR_UJI)."""
     if update.effective_chat.id != ADMIN_CHAT_ID:
         return
     tanggal = context.args[0] if context.args else None
     n = await kirim_pengingat(context, tanggal)
     await update.message.reply_text("Layanan AI tidak bisa dihubungi." if n < 0 else
                                     f"Selesai. {n} pengingat terkirim" + (f" (tanggal uji {tanggal})." if tanggal else "."))
+    await update.message.reply_text(ringkasan_wa(await kirim_pengingat_wa(tanggal)))
 
 
 # ---------- mulai ----------
@@ -358,7 +391,7 @@ def buat_app() -> Application:
                 | filters.VIDEO_NOTE | filters.ANIMATION | filters.Sticker.ALL | filters.LOCATION)
     app.add_handler(MessageHandler(pribadi & ((filters.TEXT & ~filters.COMMAND) | non_teks), terima_pesan))
     app.add_handler(CallbackQueryHandler(klik_tombol))
-    # Pengingat otomatis setiap hari pukul 09.00 WIB (selama bot berjalan)
+    # Pengingat otomatis setiap hari pukul 09.00 WIB (selama bot berjalan): Telegram, lalu WhatsApp
     app.job_queue.run_daily(job_pengingat, time=jam(9, 0, tzinfo=ZoneInfo("Asia/Jakarta")))
     return app
 

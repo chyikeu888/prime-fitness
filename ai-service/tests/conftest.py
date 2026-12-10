@@ -8,7 +8,7 @@ import openpyxl
 import pytest
 from fastapi.testclient import TestClient
 
-from app import config, handoff, intent as model_intent, llm
+from app import config, handoff, intent as model_intent, llm, wa_fonnte
 from app.main import app
 
 HARI_INI = date.today()
@@ -48,6 +48,11 @@ def client(tmp_path, member_xlsx, monkeypatch):
     monkeypatch.setattr(config, "DB_PATH", tmp_path / "uji.db")
     monkeypatch.setattr(handoff, "jam_layanan_admin", lambda *a, **k: True)
     monkeypatch.setattr(llm, "jawab", lambda *a, **k: pytest.fail("Gemini tidak boleh dipanggil"))
+    # WA: isi .env asli tidak ikut terbaca, dan Fonnte sungguhan tidak pernah dipanggil saat tes
+    monkeypatch.setattr(config, "FONNTE_TOKEN", "")
+    monkeypatch.setattr(config, "WA_ADMIN", "")
+    monkeypatch.setattr(config, "WA_NOMOR_UJI", [])
+    monkeypatch.setattr(wa_fonnte.httpx, "post", lambda *a, **k: pytest.fail("Fonnte tidak boleh dipanggil"))
     with TestClient(app) as c:
         yield c
 

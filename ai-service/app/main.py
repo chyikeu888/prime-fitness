@@ -1,8 +1,10 @@
 """Layanan AI Prime Fitness Studio (FastAPI). Jalankan: uvicorn app.main:app --reload
 
-Semua teks dan tombol dibuat di sini; kanal (bot Telegram, nanti WA) cukup menampilkan respons.
+Semua teks dan tombol dibuat di sini; kanal (bot Telegram) cukup menampilkan respons.
+Pengingat WhatsApp (Fonnte) dikirim langsung dari layanan ini lewat POST /reminders/kirim-wa.
 """
 import logging
+import threading
 import time
 from contextlib import asynccontextmanager
 from datetime import date
@@ -13,7 +15,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from . import db, handoff, intent as model_intent, members, reminders, router
+from . import config, db, handoff, intent as model_intent, members, reminders, router, wa_fonnte
 from . import templates as T
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -379,6 +381,53 @@ def reminders_sent(body: PengingatTerkirimIn):
         db.simpan_pesan_pengingat(body.user_id, body.message_id, body.jenis)
     db.catat(body.user_id, f"[pengingat {body.jenis}]", "pengingat", None, None, "reminder", "sistem", 0)
     return {"ok": True}
+
+
+_kunci_wa = threading.Lock()
+
+
+def _jeda(detik: float):
+    time.sleep(detik)
+
+
+@app.post("/reminders/kirim-wa")
+def reminders_kirim_wa(tanggal: date | None = None):
+    """Kirim pengingat P1-P4 lewat WhatsApp (Fonnte). `tanggal` opsional untuk simulasi.
+
+    PENGAMAN DEMO: hanya nomor di WA_NOMOR_UJI yang dikirimi; sisanya dihitung "dilewati".
+    Jeda WA_JEDA_DETIK antarpesan. Hanya yang berhasil yang ditandai terkirim dan dicatat di log.
+    """
+    if not _kunci_wa.acquire(blocking=False):  # job harian dan /cek_pengingat berjalan bersamaan
+        return error(409, "SEDANG_BERJALAN", "Pengiriman WA lain masih berjalan, coba lagi sebentar.")
+    try:
+        hari_ini = tanggal or date.today()
+        aktif = wa_fonnte.aktif()
+        ringkasan = {"aktif": aktif, "tanggal": hari_ini.isoformat(),
+                     "terkirim": 0, "gagal": 0, "dilewati": 0, "detail": []}
+        pernah_kirim = False
+        for p in reminders.jatuh_tempo_wa(hari_ini):
+            if not aktif:
+                status, alasan = "dilewati", wa_fonnte.TIDAK_AKTIF
+            elif not wa_fonnte.boleh_dikirim(p["no_hp"]):
+                status, alasan = "dilewati", wa_fonnte.BUKAN_NOMOR_UJI
+            else:
+                if pernah_kirim:
+                    _jeda(config.WA_JEDA_DETIK)
+                pernah_kirim = True
+                ok, alasan = wa_fonnte.kirim_wa(p["no_hp"], p["text"])
+                status = "terkirim" if ok else "gagal"
+                if ok:
+                    db.catat_pengingat(p["user_id"], p["jenis"], p["berakhir"])
+                    db.catat(p["user_id"], f"[pengingat {p['jenis']} via WhatsApp]", "pengingat", None,
+                             p["text"], "reminder", "sistem", 0)
+            ringkasan[status] += 1
+            ringkasan["detail"].append({"nama": p["nama"], "no_hp": p["no_hp"], "jenis": p["jenis"],
+                                        "status": status, "alasan": alasan})
+        log.info("Pengingat WA %s: %d terkirim, %d gagal, %d dilewati", hari_ini,
+                 ringkasan["terkirim"], ringkasan["gagal"], ringkasan["dilewati"])
+        return ringkasan
+    finally:
+        _kunci_wa.release()
 
 
 @app.get("/profil-bot")
