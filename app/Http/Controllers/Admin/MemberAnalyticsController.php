@@ -32,39 +32,17 @@ class MemberAnalyticsController extends Controller
         }
 
         $today = now()->startOfDay();
-        $members = Member::all(['id', 'end_date']);
+        $summary = Member::calculateEndDateStats($today);
 
-        $activeSafeCount = 0;      // > 3 hari
-        $expiringSoonCount = 0;    // 0 - 3 hari
-        $recentlyExpiredCount = 0; // Lewat 1 - 5 hari
-        $inactiveCount = 0;        // Lewat 6 - 20 hari
-        $longExpiredCount = 0;     // Lewat > 20 hari
-        $incompleteCount = 0;      // Tanggal berakhir kosong / tidak valid
-
-        foreach ($members as $member) {
-            if (!$member->end_date) {
-                $incompleteCount++;
-                continue;
-            }
-
-            $daysDiff = $today->diffInDays($member->end_date->copy()->startOfDay(), false);
-
-            if ($daysDiff > 3) {
-                $activeSafeCount++;
-            } elseif ($daysDiff >= 0) {
-                $expiringSoonCount++;
-            } elseif ($daysDiff >= -5) {
-                $recentlyExpiredCount++;
-            } elseif ($daysDiff >= -20) {
-                $inactiveCount++;
-            } else {
-                $longExpiredCount++;
-            }
-        }
-
-        $totalMembers = $members->count();
-        $activeCount = $activeSafeCount + $expiringSoonCount;
-        $expiredCount = $recentlyExpiredCount + $inactiveCount + $longExpiredCount;
+        $totalMembers = $summary['total'];
+        $activeCount = $summary['active'];
+        $expiredCount = $summary['expired'];
+        $activeSafeCount = $summary['active_over_3'];
+        $expiringSoonCount = $summary['expiring_3'];
+        $recentlyExpiredCount = $summary['recent_expired'];
+        $inactiveCount = $summary['inactive'];
+        $longExpiredCount = $summary['long_expired'];
+        $incompleteCount = $summary['incomplete'];
 
         $pct = fn (int $count): float => $totalMembers > 0
             ? round(($count / $totalMembers) * 100, 2)

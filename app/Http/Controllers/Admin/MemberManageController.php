@@ -192,14 +192,22 @@ class MemberManageController extends Controller
 
     public function checkin(Request $request, Member $member)
     {
-        $status = in_array($member->status, ['active', 'expiring']) ? 'allowed' : 'blocked';
+        $access = $member->evaluateCheckInAccess();
+
+        if (!$access['allowed']) {
+            return back()->with('checkin_denied', [
+                'reason_title' => $access['reason_title'],
+                'reason_lines' => $access['reason_lines'],
+                'member_name'  => $member->full_name,
+                'member_code'  => $member->member_code,
+            ]);
+        }
+
         $member->checkIns()->create([
             'checked_in_at' => now(),
-            'access_status' => $status,
+            'access_status' => 'allowed',
         ]);
-        return back()->with(
-            $status === 'allowed' ? 'success' : 'error',
-            $status === 'allowed' ? 'Check-in berhasil dicatat.' : 'Akses ditolak: masa aktif habis.'
-        );
+
+        return back()->with('success', 'Check-in berhasil dicatat.');
     }
 }
