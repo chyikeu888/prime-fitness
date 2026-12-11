@@ -17,6 +17,11 @@
                 Beranda
             </a>
 
+            <a href="{{ route('member.payments') }}"
+            class="{{ request()->routeIs('member.payments*') ? 'active' : '' }}">
+                Pembayaran
+            </a>
+
             <a href="{{ route('member.profile') }}"
             class="{{ request()->routeIs('member.profile') ? 'active' : '' }}">
                 Profil
@@ -34,6 +39,12 @@
             </form>
         </div>
     </header>
+
+    <div class="member-mobile-nav container">
+        <a href="{{ route('member.dashboard') }}" class="{{ request()->routeIs('member.dashboard') ? 'active' : '' }}">Beranda</a>
+        <a href="{{ route('member.payments') }}" class="{{ request()->routeIs('member.payments*') ? 'active' : '' }}">Pembayaran</a>
+        <a href="{{ route('member.profile') }}" class="{{ request()->routeIs('member.profile') ? 'active' : '' }}">Profil</a>
+    </div>
 
     {{-- Main Content --}}
     <div class="container member-main">
@@ -156,9 +167,9 @@
                         {{ $member->payment_status === 'paid' ? '✓ Lunas' : '⚠ Belum Bayar' }}
                     </span>
                 </div>
-                <button class="angle-btn" onclick="alert('Hubungi admin untuk perpanjangan membership.')">
+                <a href="{{ route('member.payments') }}" class="angle-btn" style="text-decoration:none;display:inline-flex;">
                     <span>Perpanjang Membership</span>
-                </button>
+                </a>
             </div>
         </div>
 
