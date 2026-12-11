@@ -7,6 +7,7 @@ use App\Models\Member;
 use App\Models\MembershipPlan;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class PrimeFitnessTest extends TestCase
@@ -267,5 +268,1310 @@ class PrimeFitnessTest extends TestCase
     {
         $response = $this->get('/admin/dashboard');
         $response->assertRedirect(route('login'));
+    }
+
+    public function test_workout_recommendation_is_integrated_in_member_dashboard(): void
+    {
+        $this->get('/rekomendasi-workout')->assertStatus(404);
+
+        Http::fake([
+            '*/options' => Http::response([], 200),
+            '*/recommend' => Http::response([
+                'count' => 3,
+                'recommendations' => [
+                    [
+                        'rank' => 1,
+                        'exercise' => 'Dumbbell Bench Press',
+                        'target_muscle' => 'Chest',
+                        'exercise_type' => 'Strength',
+                        'equipment' => 'Dumbbell',
+                        'level' => 'Beginner',
+                        'rating' => 8.9,
+                        'similarity' => 0.9439,
+                    ],
+                    [
+                        'rank' => 2,
+                        'exercise' => 'Incline Dumbbell Press',
+                        'target_muscle' => 'Chest',
+                        'exercise_type' => 'Strength',
+                        'equipment' => 'Dumbbell',
+                        'level' => 'Beginner',
+                        'rating' => 8.5,
+                        'similarity' => 0.9439,
+                    ],
+                    [
+                        'rank' => 3,
+                        'exercise' => 'Dumbbell Fly',
+                        'target_muscle' => 'Chest',
+                        'exercise_type' => 'Strength',
+                        'equipment' => 'Dumbbell',
+                        'level' => 'Beginner',
+                        'rating' => 8.3,
+                        'similarity' => 0.9439,
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $plan = MembershipPlan::first();
+        $member = Member::create([
+            'member_code' => 'PRM-2026-0002',
+            'full_name' => 'noviana',
+            'email' => 'noviana@example.com',
+            'phone' => '081234567890',
+            'password' => Hash::make('secret1234'),
+            'category' => 'general',
+            'plan_id' => $plan->id,
+            'status' => 'active',
+            'payment_status' => 'paid',
+        ]);
+
+        $response = $this->actingAs($member, 'member')->get('/dashboard');
+        $response->assertStatus(200);
+        $response->assertSee('Paket Membership');
+        $response->assertSee('REKOMENDASI');
+        $response->assertSee('WORKOUT');
+        $response->assertSee('SESUAIKAN LATIHANMU');
+        $response->assertSee('DUMBBELL BENCH PRESS');
+        $response->assertSee('INCLINE DUMBBELL PRESS');
+        $response->assertSee('DUMBBELL FLY');
+        $response->assertSee('3 set × 10–12 repetisi');
+        $response->assertSee('Centang latihan setelah selesai dilakukan.');
+        $response->assertDontSee('Lihat Detail');
+    }
+
+    public function test_integrated_member_page_syncs_two_way_without_duplicates(): void
+    {
+        $this->get('/admin/google-sheets/members')->assertStatus(404);
+
+        $admin = Admin::create([
+            'name' => 'Admin Sheets',
+            'email' => 'adminsheets@example.com',
+            'password' => Hash::make('adminpass123'),
+        ]);
+
+        $this->mock(\App\Services\GoogleSheetsService::class, function ($mock) {
+            $mock->shouldReceive('syncFromSheets')
+                ->andReturn([
+                    'created' => 2,
+                    'updated' => 0,
+                    'skipped' => 0,
+                    'total_sheets' => 2,
+                ]);
+        });
+
+        $response = $this->actingAs($admin, 'admin')->get('/admin/members');
+        $response->assertStatus(200);
+        $response->assertSee('Semua Member');
+        $response->assertSee('Sinkronkan Sheets');
+        $response->assertSee('DAFTAR_MEMBER_PRIME_FITNESS');
+
+        $syncResponse = $this->actingAs($admin, 'admin')->post('/admin/members/sync');
+        $syncResponse->assertRedirect(route('admin.members.index'));
+        $syncResponse->assertSessionHas('success');
+    }
+
+    public function test_members_are_ordered_from_smallest_to_largest_like_spreadsheet(): void
+    {
+        $admin = Admin::create([
+            'name' => 'Admin Order',
+            'email' => 'adminorder@example.com',
+            'password' => Hash::make('adminpass123'),
+        ]);
+
+        $plan = MembershipPlan::first();
+
+        // Buat urutan acak agar memastikan query mengurutkan 0 -> 001 -> 10 -> PRM-2026-0001
+        Member::create([
+            'member_code' => '10',
+            'full_name' => 'MEMBER SEPULUH',
+            'phone' => '081200000010',
+            'password' => Hash::make('pass1234'),
+            'category' => 'general',
+            'plan_id' => $plan->id,
+            'status' => 'active',
+            'payment_status' => 'paid',
+        ]);
+        Member::create([
+            'member_code' => 'PRM-2026-0001',
+            'full_name' => 'MEMBER WEBSITE',
+            'phone' => '081200000099',
+            'password' => Hash::make('pass1234'),
+            'category' => 'general',
+            'plan_id' => $plan->id,
+            'status' => 'pending',
+            'payment_status' => 'unpaid',
+        ]);
+        Member::create([
+            'member_code' => '0',
+            'full_name' => 'MEMBER NOL',
+            'phone' => '081200000000',
+            'password' => Hash::make('pass1234'),
+            'category' => 'general',
+            'plan_id' => $plan->id,
+            'status' => 'expired',
+            'payment_status' => 'unpaid',
+        ]);
+        Member::create([
+            'member_code' => '001',
+            'full_name' => 'MEMBER SATU',
+            'phone' => '081200000001',
+            'password' => Hash::make('pass1234'),
+            'category' => 'general',
+            'plan_id' => $plan->id,
+            'status' => 'expired',
+            'payment_status' => 'unpaid',
+        ]);
+
+        $this->mock(\App\Services\GoogleSheetsService::class, function ($mock) {
+            $mock->shouldReceive('syncFromSheets')->andReturn([
+                'created' => 0,
+                'updated' => 0,
+                'skipped' => 0,
+                'total_sheets' => 0,
+            ]);
+        });
+
+        $response = $this->actingAs($admin, 'admin')->get('/admin/members');
+        $response->assertStatus(200);
+        $response->assertSeeInOrder([
+            'MEMBER NOL',
+            'MEMBER SATU',
+            'MEMBER SEPULUH',
+            'MEMBER WEBSITE',
+        ]);
+    }
+
+    public function test_member_registration_triggers_google_sheets_upsert(): void
+    {
+        $plan = MembershipPlan::first();
+        $email = 'syncmember_' . uniqid() . '@example.com';
+
+        $this->mock(\App\Services\GoogleSheetsService::class, function ($mock) {
+            $mock->shouldReceive('upsertMember')
+                ->once()
+                ->with(\Mockery::type(Member::class));
+        });
+
+        $response = $this->post('/register', [
+            'full_name' => 'Member Sync Test',
+            'birth_date' => '2000-02-20',
+            'address' => 'Jl. Melati No. 10',
+            'email' => $email,
+            'phone' => '081299887766',
+            'password' => 'secret1234',
+            'password_confirmation' => 'secret1234',
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'consent' => '1',
+        ]);
+
+        $response->assertRedirect(route('member.dashboard'));
+        $this->assertDatabaseHas('members', ['email' => $email]);
+    }
+
+    public function test_member_dashboard_fetches_workout_recommendations_from_api(): void
+    {
+        Http::fake([
+            '*/options' => Http::response([], 200),
+            '*/recommend' => Http::response([
+                'preferences' => [
+                    'BodyPart' => ['Lower Body'],
+                    'Level' => ['Beginner'],
+                    'Equipment' => ['Leg Press Machine'],
+                    'Type' => ['Strength'],
+                ],
+                'count' => 2,
+                'recommendations' => [
+                    [
+                        'rank' => 1,
+                        'exercise' => 'Single-Leg Press',
+                        'target_muscle' => 'Quadriceps',
+                        'exercise_type' => 'Strength',
+                        'equipment' => 'Machine',
+                        'level' => 'Intermediate',
+                        'rating' => 9.6,
+                        'similarity' => 0.7911,
+                    ],
+                    [
+                        'rank' => 2,
+                        'exercise' => 'Leg Press',
+                        'target_muscle' => 'Quadriceps',
+                        'exercise_type' => 'Strength',
+                        'equipment' => 'Machine',
+                        'level' => 'Intermediate',
+                        'rating' => 8.8,
+                        'similarity' => 0.7911,
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $plan = MembershipPlan::first();
+        $member = Member::create([
+            'member_code' => 'PRM-2026-9001',
+            'full_name' => 'Workout Tester',
+            'birth_date' => '1998-05-15',
+            'address' => 'Jl. Sudirman No. 1',
+            'email' => 'workout_' . uniqid() . '@example.com',
+            'phone' => '081234567890',
+            'password' => Hash::make('secret1234'),
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'registration_date' => now()->toDateString(),
+            'start_date' => now()->toDateString(),
+            'expired_date' => now()->addDays(30)->toDateString(),
+            'membership_status' => 'active',
+        ]);
+
+        $response = $this->actingAs($member, 'member')
+            ->get('/dashboard?muscle=Lower+Body&level=Beginner&equipment=Leg+Press+Machine&type=Strength');
+
+        $response->assertOk();
+        $response->assertSee('SINGLE-LEG PRESS');
+        $response->assertSee('LEG PRESS');
+        $response->assertSee('2 rekomendasi berdasarkan pilihanmu.');
+        $response->assertSee('Semua Peralatan');
+        $response->assertDontSee('workout-thumb');
+
+        Http::assertSent(function ($request) {
+            return str_ends_with($request->url(), '/recommend')
+                && $request['body_part'] === 'Lower Body'
+                && $request['level'] === 'Beginner'
+                && $request['equipment'] === 'Leg Press Machine'
+                && $request['exercise_type'] === 'Strength'
+                && $request['strict_filters'] === true
+                && $request['top_n'] === 5;
+        });
+    }
+
+    public function test_member_dashboard_resets_unavailable_equipment_and_handles_empty_results(): void
+    {
+        Http::fake([
+            '*/options' => Http::response([], 200),
+            '*/recommend' => Http::response([
+                'preferences' => [
+                    'BodyPart' => ['Forearms'],
+                    'Level' => ['Expert'],
+                    'Type' => ['Strength'],
+                ],
+                'count' => 0,
+                'recommendations' => [],
+            ], 200),
+        ]);
+
+        $plan = MembershipPlan::first();
+        $member = Member::create([
+            'member_code' => 'PRM-2026-9003',
+            'full_name' => 'Workout Empty',
+            'birth_date' => '1998-05-15',
+            'address' => 'Jl. Sudirman No. 3',
+            'email' => 'empty_' . uniqid() . '@example.com',
+            'phone' => '081234567892',
+            'password' => Hash::make('secret1234'),
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'registration_date' => now()->toDateString(),
+            'start_date' => now()->toDateString(),
+            'expired_date' => now()->addDays(30)->toDateString(),
+            'membership_status' => 'active',
+        ]);
+
+        // Machine is not available for Forearms in megaGymDataset.csv, so equipment resets to 'all' (null in API payload)
+        $response = $this->actingAs($member, 'member')
+            ->get('/dashboard?muscle=Forearms&level=Expert&equipment=Machine&type=Strength');
+
+        $response->assertOk();
+        $response->assertSee('Tidak ada latihan yang cocok dengan kombinasi filter yang dipilih.');
+        $response->assertDontSee('DUMBBELL BENCH PRESS');
+
+        Http::assertSent(function ($request) {
+            return str_ends_with($request->url(), '/recommend')
+                && $request['body_part'] === 'Forearms'
+                && $request['level'] === 'Expert'
+                && $request['equipment'] === null
+                && $request['exercise_type'] === 'Strength'
+                && $request['strict_filters'] === true;
+        });
+    }
+
+    public function test_member_dashboard_falls_back_gracefully_when_workout_api_is_unavailable(): void
+    {
+        Http::fake([
+            '*/options' => Http::response([], 500),
+            '*/recommend' => Http::response(['detail' => 'Service unavailable'], 500),
+        ]);
+
+        $plan = MembershipPlan::first();
+        $member = Member::create([
+            'member_code' => 'PRM-2026-9002',
+            'full_name' => 'Workout Fallback',
+            'birth_date' => '1998-05-15',
+            'address' => 'Jl. Sudirman No. 2',
+            'email' => 'fallback_' . uniqid() . '@example.com',
+            'phone' => '081234567891',
+            'password' => Hash::make('secret1234'),
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'registration_date' => now()->toDateString(),
+            'start_date' => now()->toDateString(),
+            'expired_date' => now()->addDays(30)->toDateString(),
+            'membership_status' => 'active',
+        ]);
+
+        $response = $this->actingAs($member, 'member')->get('/dashboard');
+
+        $response->assertOk();
+        $response->assertDontSee('DUMBBELL BENCH PRESS');
+        $response->assertSee('Gagal mengambil rekomendasi dari API Python');
+    }
+
+    public function test_member_profile_displays_bmi_safely_and_persists_height_weight_gender(): void
+    {
+        $plan = MembershipPlan::first();
+        $member = Member::create([
+            'member_code' => 'PRM-2026-9010',
+            'full_name' => 'Profile Tester',
+            'birth_date' => '1999-03-10',
+            'address' => 'Jl. Merdeka No. 5',
+            'email' => 'profile_' . uniqid() . '@example.com',
+            'phone' => '081234567800',
+            'password' => Hash::make('secret1234'),
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'status' => 'active',
+            'payment_status' => 'paid',
+        ]);
+
+        // 1. Tampilan awal sebelum tinggi/berat diisi (fallback aman)
+        $emptyResponse = $this->actingAs($member, 'member')->get('/profile');
+        $emptyResponse->assertOk();
+        $emptyResponse->assertSee('Belum Diukur');
+
+        // 2. Submit update profil dengan gender, height_cm, dan weight_kg
+        $updateResponse = $this->actingAs($member, 'member')->put('/profile', [
+            'full_name' => 'Profile Tester Updated',
+            'phone' => '081234567899',
+            'gender' => 'female',
+            'height_cm' => 165,
+            'weight_kg' => 58,
+        ]);
+
+        $updateResponse->assertRedirect(route('member.profile'));
+
+        $this->assertDatabaseHas('members', [
+            'id' => $member->id,
+            'full_name' => 'Profile Tester Updated',
+            'gender' => 'female',
+            'height_cm' => 165.0,
+            'weight_kg' => 58.0,
+        ]);
+
+        // 3. Tampilan setelah submit (BMI 21.3 -> Normal, key 'normal')
+        $afterResponse = $this->actingAs($member->fresh(), 'member')->get('/profile');
+        $afterResponse->assertOk();
+        $afterResponse->assertSee('profile-bmi-badge--normal');
+        $afterResponse->assertSee('Normal');
+        $afterResponse->assertSee('21.3');
+    }
+
+    public function test_new_member_registration_continues_sequential_numeric_member_code(): void
+    {
+        $plan = MembershipPlan::first();
+
+        Member::create([
+            'member_code' => 'PRM-2026-0001',
+            'full_name' => 'Legacy Member',
+            'email' => 'legacy_' . uniqid() . '@example.com',
+            'phone' => '081200000001',
+            'password' => Hash::make('secret1234'),
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'status' => 'active',
+            'payment_status' => 'paid',
+        ]);
+
+        Member::create([
+            'member_code' => '1346',
+            'full_name' => 'Last Existing Member',
+            'email' => 'last1346_' . uniqid() . '@example.com',
+            'phone' => '081200001346',
+            'password' => Hash::make('secret1234'),
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'status' => 'active',
+            'payment_status' => 'paid',
+        ]);
+
+        $this->mock(\App\Services\GoogleSheetsService::class, function ($mock) {
+            $mock->shouldReceive('upsertMember')
+                ->twice()
+                ->with(\Mockery::type(Member::class));
+        });
+
+        $email1 = 'member1347_' . uniqid() . '@example.com';
+        $this->post('/register', [
+            'full_name' => 'Member Baru 1',
+            'birth_date' => '2000-01-15',
+            'address' => 'Jl. Mawar No. 1',
+            'email' => $email1,
+            'phone' => '081211111347',
+            'password' => 'secret1234',
+            'password_confirmation' => 'secret1234',
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'consent' => '1',
+        ])->assertRedirect(route('member.dashboard'));
+
+        $this->app['auth']->guard('member')->logout();
+
+        $email2 = 'member1348_' . uniqid() . '@example.com';
+        $this->post('/register', [
+            'full_name' => 'Member Baru 2',
+            'birth_date' => '2000-02-15',
+            'address' => 'Jl. Mawar No. 2',
+            'email' => $email2,
+            'phone' => '081211111348',
+            'password' => 'secret1234',
+            'password_confirmation' => 'secret1234',
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'consent' => '1',
+        ])->assertRedirect(route('member.dashboard'));
+
+        $this->assertDatabaseHas('members', ['email' => $email1, 'member_code' => '1347']);
+        $this->assertDatabaseHas('members', ['email' => $email2, 'member_code' => '1348']);
+        $this->assertDatabaseHas('members', ['member_code' => 'PRM-2026-0001']);
+        $this->assertDatabaseHas('members', ['member_code' => '1346']);
+    }
+
+    public function test_admin_dashboard_syncs_from_google_sheets_with_30s_cache_and_computes_stats(): void
+    {
+        \Illuminate\Support\Facades\Cache::forget('google_sheets_members_synced_recently');
+
+        $admin = Admin::create([
+            'name' => 'Admin Dashboard',
+            'email' => 'admindash_' . uniqid() . '@example.com',
+            'password' => Hash::make('secret1234'),
+        ]);
+
+        $plan = MembershipPlan::first();
+
+        $this->mock(\App\Services\GoogleSheetsService::class, function ($mock) use ($plan) {
+            $mock->shouldReceive('syncFromSheets')
+                ->once()
+                ->andReturnUsing(function () use ($plan) {
+                    $activeMember = Member::create([
+                        'member_code' => '2001',
+                        'full_name' => 'Aktif Member',
+                        'phone' => '081200002001',
+                        'password' => Hash::make('secret1234'),
+                        'plan_id' => $plan->id,
+                        'category' => 'general',
+                        'end_date' => now()->addDays(15)->toDateString(),
+                        'status' => 'active',
+                        'payment_status' => 'paid',
+                    ]);
+
+                    Member::create([
+                        'member_code' => '2002',
+                        'full_name' => 'Hampir Habis Member',
+                        'phone' => '081200002002',
+                        'password' => Hash::make('secret1234'),
+                        'plan_id' => $plan->id,
+                        'category' => 'general',
+                        'end_date' => now()->addDays(5)->toDateString(),
+                        'status' => 'expiring',
+                        'payment_status' => 'paid',
+                    ]);
+
+                    Member::create([
+                        'member_code' => '2003',
+                        'full_name' => 'Belum Bayar Member',
+                        'phone' => '081200002003',
+                        'password' => Hash::make('secret1234'),
+                        'plan_id' => $plan->id,
+                        'category' => 'general',
+                        'end_date' => now()->subDays(3)->toDateString(),
+                        'status' => 'expired',
+                        'payment_status' => 'unpaid',
+                    ]);
+
+                    \App\Models\CheckIn::create([
+                        'member_id' => $activeMember->id,
+                        'checked_in_at' => now(),
+                        'access_status' => 'allowed',
+                    ]);
+
+                    return ['created' => 3, 'updated' => 0, 'skipped' => 0, 'total_sheets' => 3];
+                });
+        });
+
+        $response = $this->actingAs($admin, 'admin')->get('/admin/dashboard');
+        $response->assertOk();
+        $response->assertViewHas('stats', function ($stats) {
+            return $stats['total_active'] === 2
+                && $stats['expiring'] === 1
+                && $stats['checkins_today'] === 1
+                && $stats['expired'] === 1
+                && $stats['unpaid'] === 1;
+        });
+
+        // Request kedua dalam 30 detik memakai cache (tidak memanggil syncFromSheets lagi)
+        $this->actingAs($admin, 'admin')->get('/admin/dashboard')->assertOk();
+    }
+
+    public function test_admin_dashboard_falls_back_to_database_when_google_sheets_fails(): void
+    {
+        \Illuminate\Support\Facades\Cache::forget('google_sheets_members_synced_recently');
+
+        $admin = Admin::create([
+            'name' => 'Admin Fallback',
+            'email' => 'adminfallback_' . uniqid() . '@example.com',
+            'password' => Hash::make('secret1234'),
+        ]);
+
+        $plan = MembershipPlan::first();
+        Member::create([
+            'member_code' => '2004',
+            'full_name' => 'DB Existing Member',
+            'phone' => '081200002004',
+            'password' => Hash::make('secret1234'),
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'end_date' => now()->addDays(10)->toDateString(),
+            'status' => 'active',
+            'payment_status' => 'paid',
+        ]);
+
+        $this->mock(\App\Services\GoogleSheetsService::class, function ($mock) {
+            $mock->shouldReceive('syncFromSheets')
+                ->once()
+                ->andThrow(new \RuntimeException('Koneksi Google Sheets timeout'));
+        });
+
+        $response = $this->actingAs($admin, 'admin')->get('/admin/dashboard');
+        $response->assertOk();
+        $response->assertSee('Sinkronisasi Google Sheets sementara tidak tersedia');
+        $response->assertViewHas('stats', function ($stats) {
+            return $stats['total_active'] === 1;
+        });
+    }
+
+    public function test_days_remaining_matches_calendar_days_regardless_of_time_of_day(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-10 10:15:05'));
+
+        $member = new Member([
+            'start_date' => '2026-12-04',
+            'end_date'   => '2027-01-04',
+        ]);
+
+        $this->assertSame(25, $member->days_remaining);
+        $this->travelBack();
+    }
+
+    public function test_admin_analytics_requires_authentication(): void
+    {
+        $this->get('/admin/analytics')->assertRedirect(route('login'));
+    }
+
+    public function test_admin_analytics_syncs_sheets_with_30s_cache_and_computes_exact_segments(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-10 10:25:00'));
+        \Illuminate\Support\Facades\Cache::forget('google_sheets_members_synced_recently');
+
+        $admin = Admin::create([
+            'name' => 'Admin Analytics',
+            'email' => 'adminanalytics_' . uniqid() . '@example.com',
+            'password' => Hash::make('secret1234'),
+        ]);
+
+        $plan = MembershipPlan::first();
+
+        $this->mock(\App\Services\GoogleSheetsService::class, function ($mock) use ($plan) {
+            $mock->shouldReceive('syncFromSheets')
+                ->once()
+                ->andReturnUsing(function () use ($plan) {
+                    $dates = [
+                        '3001' => '2026-12-20', // +10 hari -> Aktif (>3)
+                        '3002' => '2026-12-12', // +2 hari  -> Segera Berakhir (0-3)
+                        '3003' => '2026-12-08', // -2 hari  -> Baru Kedaluwarsa (1-5)
+                        '3004' => '2026-11-30', // -10 hari -> Tidak Aktif (6-20)
+                        '3005' => '2026-11-01', // -39 hari -> Kedaluwarsa Lama (>20)
+                        '3006' => null,         // kosong   -> Belum Lengkap
+                    ];
+
+                    foreach ($dates as $code => $endDate) {
+                        Member::create([
+                            'member_code' => $code,
+                            'full_name' => 'Analytics ' . $code,
+                            'phone' => '08120000' . $code,
+                            'password' => Hash::make('secret1234'),
+                            'plan_id' => $plan->id,
+                            'category' => 'general',
+                            'end_date' => $endDate,
+                            'status' => 'active',
+                            'payment_status' => 'paid',
+                        ]);
+                    }
+
+                    return ['created' => 6, 'updated' => 0, 'skipped' => 0, 'total_sheets' => 6];
+                });
+        });
+
+        $response = $this->actingAs($admin, 'admin')->get('/admin/analytics');
+        $response->assertOk();
+        $response->assertSee('Reminder');
+        $response->assertSee('Status Keanggotaan');
+        $response->assertSee('Segmentasi Masa Keanggotaan');
+        $response->assertSee('Prioritas Tindak Lanjut');
+        $response->assertSee('Baru Expired');
+        $response->assertSee('Expired Lama');
+        $response->assertSee('TINGGI');
+        $response->assertSee('SEDANG');
+        $response->assertSee('NORMAL');
+        $response->assertSee('tanggal berakhir kosong atau belum lengkap');
+
+        $response->assertViewHas('totalMembers', 6);
+        $response->assertViewHas('activeCount', 2);
+        $response->assertViewHas('expiredCount', 3);
+        $response->assertViewHas('expiringSoonCount', 1);
+        $response->assertViewHas('incompleteCount', 1);
+
+        // Request kedua dalam 30 detik tidak memanggil syncFromSheets lagi
+        $this->actingAs($admin, 'admin')->get('/admin/analytics')->assertOk();
+
+        $this->travelBack();
+    }
+
+    public function test_admin_analytics_falls_back_to_database_when_google_sheets_fails(): void
+    {
+        \Illuminate\Support\Facades\Cache::forget('google_sheets_members_synced_recently');
+
+        $admin = Admin::create([
+            'name' => 'Admin Analytics Fallback',
+            'email' => 'adminanalyticsfb_' . uniqid() . '@example.com',
+            'password' => Hash::make('secret1234'),
+        ]);
+
+        $plan = MembershipPlan::first();
+        Member::create([
+            'member_code' => '3010',
+            'full_name' => 'Existing Analytics Member',
+            'phone' => '081200003010',
+            'password' => Hash::make('secret1234'),
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'end_date' => now()->addDays(10)->toDateString(),
+            'status' => 'active',
+            'payment_status' => 'paid',
+        ]);
+
+        $this->mock(\App\Services\GoogleSheetsService::class, function ($mock) {
+            $mock->shouldReceive('syncFromSheets')
+                ->once()
+                ->andThrow(new \RuntimeException('Sheets tidak terjangkau'));
+        });
+
+        $response = $this->actingAs($admin, 'admin')->get('/admin/analytics');
+        $response->assertOk();
+        $response->assertSee('Sinkronisasi Google Sheets sementara tidak tersedia');
+        $response->assertViewHas('totalMembers', 1);
+        $response->assertViewHas('activeCount', 1);
+    }
+
+    public function test_admin_analytics_stat_cards_filter_search_and_paginate_members(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-10 10:30:00'));
+        \Illuminate\Support\Facades\Cache::put('google_sheets_members_synced_recently', true, now()->addSeconds(30));
+
+        $admin = Admin::create([
+            'name' => 'Admin Analytics Filter',
+            'email' => 'adminfilter_' . uniqid() . '@example.com',
+            'password' => Hash::make('secret1234'),
+        ]);
+
+        $plan = MembershipPlan::first();
+
+        // 2 aktif (1 >3 hari, 1 segera berakhir 0-3 hari), 18 kedaluwarsa (untuk uji pagination >15)
+        Member::create([
+            'member_code' => '4001',
+            'full_name' => 'Aktif Panjang',
+            'phone' => '081200004001',
+            'password' => Hash::make('secret1234'),
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'end_date' => '2026-12-20',
+            'status' => 'active',
+            'payment_status' => 'paid',
+        ]);
+
+        Member::create([
+            'member_code' => '4002',
+            'full_name' => 'Segera Habis Budi',
+            'phone' => '081200004002',
+            'password' => Hash::make('secret1234'),
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'end_date' => '2026-12-12',
+            'status' => 'expiring',
+            'payment_status' => 'paid',
+        ]);
+
+        for ($i = 1; $i <= 18; $i++) {
+            Member::create([
+                'member_code' => (string) (4100 + $i),
+                'full_name' => 'Expired Member ' . $i,
+                'phone' => '08120000' . (4100 + $i),
+                'password' => Hash::make('secret1234'),
+                'plan_id' => $plan->id,
+                'category' => 'general',
+                'end_date' => '2026-11-20',
+                'status' => 'expired',
+                'payment_status' => 'unpaid',
+            ]);
+        }
+
+        // Klik kartu Segera Berakhir
+        $expiringRes = $this->actingAs($admin, 'admin')->get('/admin/analytics?category=expiring');
+        $expiringRes->assertOk();
+        $expiringRes->assertSee('Daftar Segera Berakhir (0–3 Hari)');
+        $expiringRes->assertSee('Segera Habis Budi');
+        $expiringRes->assertDontSee('Aktif Panjang');
+        $expiringRes->assertDontSee('Expired Member 1');
+
+        // Klik kartu Member Aktif (mencakup >3 hari & 0-3 hari)
+        $activeRes = $this->actingAs($admin, 'admin')->get('/admin/analytics?category=active');
+        $activeRes->assertOk();
+        $activeRes->assertSee('Aktif Panjang');
+        $activeRes->assertSee('Segera Habis Budi');
+        $activeRes->assertDontSee('Expired Member 1');
+
+        // Klik kartu Kedaluwarsa + pagination halaman 2
+        $expiredPage2 = $this->actingAs($admin, 'admin')->get('/admin/analytics?category=expired&page=2');
+        $expiredPage2->assertOk();
+        $expiredPage2->assertSee('Expired Member 16');
+        $expiredPage2->assertDontSee('Expired Member 1</td>', false);
+
+        // Pencarian pada kategori Kedaluwarsa
+        $searchRes = $this->actingAs($admin, 'admin')->get('/admin/analytics?category=expired&search=4117');
+        $searchRes->assertOk();
+        $searchRes->assertSee('Expired Member 17');
+        $searchRes->assertDontSee('Expired Member 16');
+
+        $this->travelBack();
+    }
+
+    public function test_admin_analytics_expiring_list_is_sorted_by_least_days_remaining_before_pagination(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-10 10:35:00'));
+        \Illuminate\Support\Facades\Cache::put('google_sheets_members_synced_recently', true, now()->addSeconds(30));
+
+        $admin = Admin::create([
+            'name' => 'Admin Expiring Sort',
+            'email' => 'adminsort_' . uniqid() . '@example.com',
+            'password' => Hash::make('secret1234'),
+        ]);
+
+        $plan = MembershipPlan::first();
+
+        // Buat 17 member segera berakhir dengan urutan acak (3, 1, 2, 0 hari) agar teruji lintas halaman pagination
+        for ($i = 1; $i <= 14; $i++) {
+            Member::create([
+                'member_code' => (string) (5000 + $i),
+                'full_name' => 'Tiga Hari ' . $i,
+                'phone' => '08120000' . (5000 + $i),
+                'password' => Hash::make('secret1234'),
+                'plan_id' => $plan->id,
+                'category' => 'general',
+                'end_date' => '2026-12-13', // 3 hari
+                'status' => 'expiring',
+                'payment_status' => 'paid',
+            ]);
+        }
+
+        Member::create([
+            'member_code' => '5102',
+            'full_name' => 'Dua Hari Budi',
+            'phone' => '081200005102',
+            'password' => Hash::make('secret1234'),
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'end_date' => '2026-12-12', // 2 hari
+            'status' => 'expiring',
+            'payment_status' => 'paid',
+        ]);
+
+        Member::create([
+            'member_code' => '5101',
+            'full_name' => 'Satu Hari Ani',
+            'phone' => '081200005101',
+            'password' => Hash::make('secret1234'),
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'end_date' => '2026-12-11', // 1 hari
+            'status' => 'expiring',
+            'payment_status' => 'paid',
+        ]);
+
+        Member::create([
+            'member_code' => '5100',
+            'full_name' => 'Nol Hari Citra',
+            'phone' => '081200005100',
+            'password' => Hash::make('secret1234'),
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'end_date' => '2026-12-10', // 0 hari
+            'status' => 'expiring',
+            'payment_status' => 'paid',
+        ]);
+
+        $page1 = $this->actingAs($admin, 'admin')->get('/admin/analytics?category=expiring');
+        $page1->assertOk();
+        $page1->assertSeeInOrder([
+            'Nol Hari Citra',
+            'Satu Hari Ani',
+            'Dua Hari Budi',
+            'Tiga Hari 1',
+        ]);
+
+        $page2 = $this->actingAs($admin, 'admin')->get('/admin/analytics?category=expiring&page=2');
+        $page2->assertOk();
+        $page2->assertSee('Tiga Hari 13');
+        $page2->assertSee('Tiga Hari 14');
+
+        // Filter tepat 3 hari akan expired
+        $only3Days = $this->actingAs($admin, 'admin')->get('/admin/analytics?category=expiring&expiring_days=3');
+        $only3Days->assertOk();
+        $only3Days->assertSee('3 Hari Akan Expired');
+        $only3Days->assertSee('Tiga Hari 1');
+        $only3Days->assertDontSee('Nol Hari Citra');
+        $only3Days->assertDontSee('Satu Hari Ani');
+        $only3Days->assertDontSee('Dua Hari Budi');
+
+        // Tombol & modal Kirim Reminder WhatsApp tampil pada daftar Segera Berakhir
+        $only3Days->assertSee('data-open-wa-modal', false);
+        $only3Days->assertSee('data-member-phone="081200005001"', false);
+        $only3Days->assertSee('masa keanggotaan Prime Fitness Studio Anda akan berakhir', false);
+        $only3Days->assertSee('id="waReminderModal"', false);
+        $only3Days->assertSee('Batal');
+
+        // Tidak tampil di tombol baris untuk kategori Aktif / Total
+        $activeOnly = $this->actingAs($admin, 'admin')->get('/admin/analytics?category=active');
+        $activeOnly->assertOk();
+        $activeOnly->assertDontSee('class="wa-reminder-btn"', false);
+
+        $this->travelBack();
+    }
+
+    public function test_admin_analytics_expired_list_sorts_newest_first_and_filters_5_and_20_days(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-10 10:45:00'));
+        \Illuminate\Support\Facades\Cache::put('google_sheets_members_synced_recently', true, now()->addSeconds(30));
+
+        $admin = Admin::create([
+            'name' => 'Admin Expired Sort',
+            'email' => 'adminexpired_' . uniqid() . '@example.com',
+            'password' => Hash::make('secret1234'),
+        ]);
+
+        $plan = MembershipPlan::first();
+
+        Member::create([
+            'member_code' => '6001',
+            'full_name' => 'Expired Lama Banget',
+            'phone' => '081200006001',
+            'password' => Hash::make('secret1234'),
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'end_date' => '2026-11-10', // 30 hari
+            'status' => 'expired',
+            'payment_status' => 'unpaid',
+        ]);
+
+        Member::create([
+            'member_code' => '6002',
+            'full_name' => 'Expired Dua Puluh Hari',
+            'phone' => '081200006002',
+            'password' => Hash::make('secret1234'),
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'end_date' => '2026-11-20', // tepat 20 hari
+            'status' => 'expired',
+            'payment_status' => 'unpaid',
+        ]);
+
+        Member::create([
+            'member_code' => '6003',
+            'full_name' => 'Expired Lima Hari',
+            'phone' => '081200006003',
+            'password' => Hash::make('secret1234'),
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'end_date' => '2026-12-05', // tepat 5 hari
+            'status' => 'expired',
+            'payment_status' => 'unpaid',
+        ]);
+
+        // Daftar Expired terurut dari paling baru expired -> paling lama
+        $allExpired = $this->actingAs($admin, 'admin')->get('/admin/analytics?category=expired');
+        $allExpired->assertOk();
+        $allExpired->assertSee('Daftar Member Expired');
+        $allExpired->assertDontSee('Daftar Member Kedaluwarsa');
+        $allExpired->assertSee('Expired 5 Hari');
+        $allExpired->assertSee('Expired 20 Hari');
+        $allExpired->assertSee('data-open-wa-modal', false);
+        $allExpired->assertSee('data-member-phone="081200006003"', false);
+        $allExpired->assertSee('membership Prime Fitness Studio Anda sudah berakhir sejak 5 hari yang lalu', false);
+        $allExpired->assertSeeInOrder([
+            'Expired Lima Hari',
+            'Expired Dua Puluh Hari',
+            'Expired Lama Banget',
+        ]);
+
+        // Filter tepat 5 hari
+        $day5 = $this->actingAs($admin, 'admin')->get('/admin/analytics?category=expired&expired_days=5');
+        $day5->assertOk();
+        $day5->assertSee('Expired Lima Hari');
+        $day5->assertDontSee('Expired Dua Puluh Hari');
+        $day5->assertDontSee('Expired Lama Banget');
+
+        // Filter tepat 20 hari
+        $day20 = $this->actingAs($admin, 'admin')->get('/admin/analytics?category=expired&expired_days=20');
+        $day20->assertOk();
+        $day20->assertSee('Expired Dua Puluh Hari');
+        $day20->assertDontSee('Expired Lima Hari');
+        $day20->assertDontSee('Expired Lama Banget');
+
+        $this->travelBack();
+    }
+
+    public function test_admin_analytics_send_reminder_requires_admin_and_sends_via_fonnte_api(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-10 11:15:00'));
+        config(['services.fonnte.token' => 'test-fonnte-token-xyz']);
+
+        // Guest / non-admin ditolak
+        $this->post('/admin/analytics/send-reminder', [
+            'member_id' => 1,
+            'message' => 'Halo',
+        ])->assertRedirect(route('login'));
+
+        $admin = Admin::create([
+            'name' => 'Admin Fonnte',
+            'email' => 'adminfonnte_' . uniqid() . '@example.com',
+            'password' => Hash::make('secret1234'),
+        ]);
+
+        $plan = MembershipPlan::first();
+        $expiringMember = Member::create([
+            'member_code' => '7001',
+            'full_name' => 'Syarif',
+            'phone' => '081234567890',
+            'password' => Hash::make('secret1234'),
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'end_date' => '2026-12-12', // 2 hari (Segera Berakhir)
+            'status' => 'expiring',
+            'payment_status' => 'paid',
+        ]);
+
+        $activeMember = Member::create([
+            'member_code' => '7002',
+            'full_name' => 'Member Masih Lama',
+            'phone' => '081299998888',
+            'password' => Hash::make('secret1234'),
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'end_date' => '2026-12-25', // > 3 hari
+            'status' => 'active',
+            'payment_status' => 'paid',
+        ]);
+
+        Http::fake([
+            'https://api.fonnte.com/send' => Http::sequence()
+                ->push(['status' => true, 'detail' => 'success! message in queue'], 200)
+                ->push(['status' => false, 'reason' => 'target tidak valid'], 200),
+        ]);
+
+        // 1. Kirim sukses (bahkan jika request mencoba menyisipkan phone palsu, backend tetap pakai nomor DB)
+        $successRes = $this->actingAs($admin, 'admin')
+            ->from('/admin/analytics?category=expiring')
+            ->post('/admin/analytics/send-reminder', [
+                'member_id' => $expiringMember->id,
+                'phone'     => '089999999999',
+                'message'   => 'Halo Syarif, pesan edit custom!',
+            ]);
+
+        $successRes->assertRedirect('/admin/analytics?category=expiring');
+        $successRes->assertSessionHas('success');
+
+        Http::assertSent(function ($request) {
+            return $request->url() === 'https://api.fonnte.com/send'
+                && $request->hasHeader('Authorization', 'test-fonnte-token-xyz')
+                && $request['target'] === '081234567890'
+                && $request['message'] === 'Halo Syarif, pesan edit custom!'
+                && $request['countryCode'] === '62';
+        });
+
+        // 2. Respons gagal dari Fonnte -> session error
+        $failRes = $this->actingAs($admin, 'admin')
+            ->from('/admin/analytics?category=expiring')
+            ->post('/admin/analytics/send-reminder', [
+                'member_id' => $expiringMember->id,
+                'message'   => 'Coba gagal',
+            ]);
+
+        $failRes->assertRedirect('/admin/analytics?category=expiring');
+        $failRes->assertSessionHas('error');
+
+        // 3. Member aktif (> 3 hari) ditolak
+        $activeReject = $this->actingAs($admin, 'admin')
+            ->from('/admin/analytics')
+            ->post('/admin/analytics/send-reminder', [
+                'member_id' => $activeMember->id,
+                'message'   => 'Tidak boleh dikirim',
+            ]);
+        $activeReject->assertSessionHas('error');
+
+        // 4. Validasi pesan kosong
+        $this->actingAs($admin, 'admin')
+            ->post('/admin/analytics/send-reminder', [
+                'member_id' => $expiringMember->id,
+                'message'   => '',
+            ])->assertSessionHasErrors('message');
+
+        $this->travelBack();
+    }
+
+    public function test_admin_payment_create_uses_searchable_member_input_instead_of_dropdown(): void
+    {
+        $admin = Admin::create([
+            'name' => 'Admin Payment',
+            'email' => 'adminpay_' . uniqid() . '@example.com',
+            'password' => Hash::make('secret1234'),
+        ]);
+
+        $plan = MembershipPlan::first();
+        $member = Member::create([
+            'member_code' => '8001',
+            'full_name' => 'Siti Pembayaran',
+            'phone' => '081200008001',
+            'password' => Hash::make('secret1234'),
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'status' => 'expired',
+            'payment_status' => 'unpaid',
+        ]);
+
+        $res = $this->actingAs($admin, 'admin')->get('/admin/payments/create');
+        $res->assertOk();
+        $res->assertSee('id="paymentMemberSearch"', false);
+        $res->assertSee('Ketik nama atau nomor member...', false);
+        $res->assertDontSee('<select name="member_id"', false);
+        $res->assertSee('Siti Pembayaran');
+        $res->assertSee('8001');
+    }
+
+    public function test_admin_dashboard_and_analytics_produce_identical_active_and_expired_counts(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-10 15:25:00'));
+        \Illuminate\Support\Facades\Cache::put('google_sheets_members_synced_recently', true, now()->addSeconds(30));
+
+        $admin = Admin::create([
+            'name' => 'Admin Consistency',
+            'email' => 'admincons_' . uniqid() . '@example.com',
+            'password' => Hash::make('secret1234'),
+        ]);
+
+        $plan = MembershipPlan::first();
+
+        $cases = [
+            ['code' => '9101', 'end_date' => '2026-12-20', 'status' => 'active'],   // +10 hari (Aktif)
+            ['code' => '9102', 'end_date' => '2026-12-15', 'status' => 'expiring'], // +5 hari (Aktif & Hampir Berakhir 0-7)
+            ['code' => '9103', 'end_date' => '2026-12-12', 'status' => 'expiring'], // +2 hari (Aktif, Hampir Berakhir 0-7, Segera Berakhir 0-3)
+            ['code' => '9104', 'end_date' => '2026-12-10', 'status' => 'expired'],  // 0 hari (hari ini -> Aktif, meski kolom status lama 'expired')
+            ['code' => '9105', 'end_date' => '2026-12-09', 'status' => 'expired'],  // -1 hari (Expired)
+            ['code' => '9106', 'end_date' => null,         'status' => 'pending'],  // belum lengkap (dipisahkan)
+        ];
+
+        foreach ($cases as $c) {
+            Member::create([
+                'member_code' => $c['code'],
+                'full_name' => 'Konsisten ' . $c['code'],
+                'phone' => '08120000' . $c['code'],
+                'password' => Hash::make('secret1234'),
+                'plan_id' => $plan->id,
+                'category' => 'general',
+                'end_date' => $c['end_date'],
+                'status' => $c['status'],
+                'payment_status' => 'paid',
+            ]);
+        }
+
+        $dash = $this->actingAs($admin, 'admin')->get('/admin/dashboard');
+        $dash->assertOk();
+        $dashStats = $dash->viewData('stats');
+
+        $analytics = $this->actingAs($admin, 'admin')->get('/admin/analytics');
+        $analytics->assertOk();
+
+        // Member Aktif & Expired harus identik di kedua halaman (4 aktif, 1 expired, 1 belum lengkap)
+        $this->assertSame(4, $dashStats['total_active']);
+        $this->assertSame(1, $dashStats['expired']);
+        $this->assertSame(3, $dashStats['expiring']); // 0-7 hari (+5, +2, 0)
+        $this->assertSame(1, $dashStats['incomplete']);
+
+        $this->assertSame($dashStats['total_active'], $analytics->viewData('activeCount'));
+        $this->assertSame($dashStats['expired'], $analytics->viewData('expiredCount'));
+        $this->assertSame(2, $analytics->viewData('expiringSoonCount')); // 0-3 hari (+2, 0)
+        $this->assertSame(1, $analytics->viewData('incompleteCount'));
+
+        $this->travelBack();
+    }
+
+    public function test_member_qr_code_is_unique_tamper_proof_and_integrates_with_admin_checkin(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-10 17:20:00'));
+
+        $admin = Admin::create([
+            'name' => 'Admin QR Checkin',
+            'email' => 'adminqr_' . uniqid() . '@example.com',
+            'password' => Hash::make('secret1234'),
+        ]);
+
+        $plan = MembershipPlan::first();
+
+        $activeMember = Member::create([
+            'member_code' => '9201',
+            'full_name' => 'QR Aktif',
+            'phone' => '081200009201',
+            'password' => Hash::make('secret1234'),
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'end_date' => '2026-12-20',
+            'status' => 'active',
+            'payment_status' => 'paid',
+        ]);
+
+        $expiredMember = Member::create([
+            'member_code' => '9202',
+            'full_name' => 'Cahaya Putri',
+            'phone' => '081200009202',
+            'password' => Hash::make('secret1234'),
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'end_date' => '2026-12-05',
+            'status' => 'expired',
+            'payment_status' => 'unpaid',
+        ]);
+
+        $pendingMember = Member::create([
+            'member_code' => '9203',
+            'full_name' => 'Member Baru Pending',
+            'phone' => '081200009203',
+            'password' => Hash::make('secret1234'),
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'end_date' => null,
+            'status' => 'pending',
+            'payment_status' => 'unpaid',
+        ]);
+
+        // 1. Token unik tersimpan di DB & payload berbeda tiap member
+        $this->assertNotEmpty($activeMember->qr_token);
+        $this->assertNotEmpty($expiredMember->qr_token);
+        $this->assertNotSame($activeMember->qr_token, $expiredMember->qr_token);
+        $this->assertNotSame($activeMember->qr_payload, $expiredMember->qr_payload);
+
+        // 2. Halaman Profil menampilkan QR Code menggantikan tombol Edit Profile & Lihat Paket di hero
+        $profileRes = $this->actingAs($activeMember, 'member')->get('/profile');
+        $profileRes->assertOk();
+        $profileRes->assertSee('id="memberQrBox"', false);
+        $profileRes->assertSee($activeMember->qr_payload, false);
+        $profileRes->assertSee('QR CHECK-IN');
+        $profileRes->assertDontSee('Lihat Paket');
+
+        // 3. Scan QR member aktif di halaman Check-in -> allowed
+        $okScan = $this->actingAs($admin, 'admin')
+            ->from('/admin/check-ins')
+            ->post('/admin/check-ins', [
+                'member_code' => $activeMember->qr_payload,
+            ]);
+        $okScan->assertRedirect('/admin/check-ins');
+        $okScan->assertSessionHas('success');
+        $this->assertDatabaseHas('check_ins', [
+            'member_id'     => $activeMember->id,
+            'access_status' => 'allowed',
+            'notes'         => 'QR Scan',
+        ]);
+
+        // 4. Scan QR member expired -> popup AKSES DITOLAK (MASA AKTIF HABIS), TIDAK masuk DB & riwayat
+        $expiredScan = $this->actingAs($admin, 'admin')
+            ->followingRedirects()
+            ->from('/admin/check-ins')
+            ->post('/admin/check-ins', [
+                'member_code' => $expiredMember->qr_payload,
+            ]);
+        $expiredScan->assertOk();
+        $expiredScan->assertSee('id="checkinDeniedModal"', false);
+        $expiredScan->assertSee('AKSES DITOLAK');
+        $expiredScan->assertSee('MASA AKTIF HABIS');
+        $expiredScan->assertSee('Cahaya Putri');
+        $expiredScan->assertSee('9202');
+        $expiredScan->assertSee('TUTUP');
+        $expiredScan->assertDontSee('Hubungi Admin');
+        $this->assertDatabaseMissing('check_ins', [
+            'member_id' => $expiredMember->id,
+        ]);
+
+        // 4b. Scan QR member belum berlangganan (pending) -> popup AKSES DITOLAK (BELUM BERLANGGANAN), TIDAK masuk DB
+        $pendingScan = $this->actingAs($admin, 'admin')
+            ->followingRedirects()
+            ->from('/admin/check-ins')
+            ->post('/admin/check-ins', [
+                'member_code' => $pendingMember->qr_payload,
+            ]);
+        $pendingScan->assertOk();
+        $pendingScan->assertSee('id="checkinDeniedModal"', false);
+        $pendingScan->assertSee('AKSES DITOLAK');
+        $pendingScan->assertSee('BELUM BERLANGGANAN');
+        $pendingScan->assertSee('Member Baru Pending');
+        $pendingScan->assertSee('9203');
+        $pendingScan->assertSee('TUTUP');
+        $pendingScan->assertDontSee('Hubungi Admin');
+        $this->assertDatabaseMissing('check_ins', [
+            'member_id' => $pendingMember->id,
+        ]);
+
+        // 4c. Riwayat Check-in Terbaru di profil: member aktif punya riwayat BERHASIL, member expired/pending tetap kosong
+        $activeProfile = $this->actingAs($activeMember->fresh(), 'member')->get('/profile');
+        $activeProfile->assertOk();
+        $activeProfile->assertSee('QR Scan');
+        $activeProfile->assertSee('BERHASIL');
+        $activeProfile->assertSee('10 Dec 2026');
+
+        $expiredProfile = $this->actingAs($expiredMember->fresh(), 'member')->get('/profile');
+        $expiredProfile->assertOk();
+        $expiredProfile->assertSee('Belum ada riwayat check-in');
+        $expiredProfile->assertDontSee('DITOLAK');
+
+        // 5. QR dipalsukan -> ditolak & tidak mencatat check-in
+        $beforeCount = \App\Models\CheckIn::count();
+        $forged = 'PFM1.' . $activeMember->qr_token . '.0000000000000000';
+        $forgedScan = $this->actingAs($admin, 'admin')
+            ->from('/admin/check-ins')
+            ->post('/admin/check-ins', [
+                'member_code' => $forged,
+            ]);
+        $forgedScan->assertRedirect('/admin/check-ins');
+        $forgedScan->assertSessionHas('error');
+        $this->assertSame($beforeCount, \App\Models\CheckIn::count());
+
+        // 6. Halaman Pengingat (/admin/reminders) sudah dihapus
+        $this->actingAs($admin, 'admin')->get('/admin/reminders')->assertStatus(404);
+
+        $this->travelBack();
     }
 }

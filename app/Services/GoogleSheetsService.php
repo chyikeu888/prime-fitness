@@ -2,261 +2,307 @@
 
 namespace App\Services;
 
+use App\Models\Member;
+use Carbon\Carbon;
 use Google\Client;
-use Google\Service\Exception as GoogleServiceException;
 use Google\Service\Sheets;
-use RuntimeException;
+use Google\Service\Sheets\ValueRange;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 
 class GoogleSheetsService
 {
-    private ?Sheets $sheetsService = null;
-    private ?string $serviceAccountEmail = null;
+    public const SHEET_NAME = 'DAFTAR';
 
-    /**
-     * Resolve the configured Service Account JSON file path.
-     */
-    public function resolveCredentialsPath(): string
+    protected function makeService(): Sheets
     {
-        $configuredPath = (string) config('services.google_sheets.credentials_path', 'storage/app/google/credentials.json');
-
-        if ($configuredPath === '') {
-            return storage_path('app/google/credentials.json');
-        }
-
-        // Handle Windows drive paths (e.g. C:\...) and POSIX absolute paths (/...)
-        if (preg_match('/^(?:[A-Za-z]:[\\\\\/]|\/)/', $configuredPath) === 1) {
-            $resolved = $configuredPath;
-        } else {
-            $resolved = base_path($configuredPath);
-        }
-
-        // Fallback when Windows hides .json extension (e.g., "credentials" instead of "credentials.json")
-        if (!is_file($resolved) && str_ends_with(strtolower($resolved), '.json')) {
-            $withoutExtension = substr($resolved, 0, -5);
-            if (is_file($withoutExtension)) {
-                return $withoutExtension;
-            }
-        }
-
-        return $resolved;
-    }
-
-    /**
-     * Normalize and validate the Spreadsheet ID from config/env.
-     */
-    public function getSpreadsheetId(): string
-    {
-        $raw = trim((string) config('services.google_sheets.spreadsheet_id', ''));
-
-        if ($raw === '') {
-            throw new RuntimeException('GOOGLE_SHEETS_SPREADSHEET_ID belum diisi di file .env.');
-        }
-
-        // Allow pasting full Google Sheets URL by extracting the /d/{id} segment safely
-        if (preg_match('/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/', $raw, $matches) === 1) {
-            return $matches[1];
-        }
-
-        return $raw;
-    }
-
-    /**
-     * Read Service Account metadata from credentials.json without exposing private keys.
-     */
-    public function getCredentialsDiagnostics(): array
-    {
-        $path = $this->resolveCredentialsPath();
-        $exists = is_file($path);
-
-        if (!$exists) {
-            return [
-                'exists' => false,
-                'valid' => false,
-                'path' => $path,
-                'client_email' => null,
-                'project_id' => null,
-                'error' => "File kredensial tidak ditemukan di: {$path}",
-            ];
-        }
-
-        $decoded = json_decode((string) file_get_contents($path), true);
-        if (!is_array($decoded)) {
-            return [
-                'exists' => true,
-                'valid' => false,
-                'path' => $path,
-                'client_email' => null,
-                'project_id' => null,
-                'error' => 'File kredensial bukan JSON yang valid.',
-            ];
-        }
-
-        $type = $decoded['type'] ?? null;
-        $clientEmail = $decoded['client_email'] ?? null;
-        $privateKey = $decoded['private_key'] ?? null;
-        $projectId = $decoded['project_id'] ?? null;
-
-        if ($type !== 'service_account' || !$clientEmail || !$privateKey) {
-            return [
-                'exists' => true,
-                'valid' => false,
-                'path' => $path,
-                'client_email' => $clientEmail,
-                'project_id' => $projectId,
-                'error' => 'File kredensial bukan format Service Account JSON yang valid (pastikan type = service_account, client_email, dan private_key tersedia).',
-            ];
-        }
-
-        $this->serviceAccountEmail = $clientEmail;
-
-        return [
-            'exists' => true,
-            'valid' => true,
-            'path' => $path,
-            'client_email' => $clientEmail,
-            'project_id' => $projectId,
-            'error' => null,
-        ];
-    }
-
-    /**
-     * Build and cache an authenticated Google Sheets API client.
-     */
-    protected function client(): Sheets
-    {
-        if ($this->sheetsService !== null) {
-            return $this->sheetsService;
-        }
-
-        $diagnostics = $this->getCredentialsDiagnostics();
-        if (!$diagnostics['valid']) {
-            throw new RuntimeException($diagnostics['error']);
-        }
-
         $client = new Client();
-        $client->setApplicationName(config('app.name', 'PrimeFitness') . ' Google Sheets');
-        $client->setScopes([Sheets::SPREADSHEETS_READONLY]);
-        $client->setAuthConfig($diagnostics['path']);
+        $client->setApplicationName('Prime Fitness');
+        $client->setScopes([
+            Sheets::SPREADSHEETS,
+        ]);
+        $client->setAuthConfig(
+            config('services.google.sheets.credentials')
+        );
 
-        $this->sheetsService = new Sheets($client);
+        return new Sheets($client);
+    }
 
-        return $this->sheetsService;
+    public function getSpreadsheetTitle(): string
+    {
+        $service = $this->makeService();
+        $spreadsheetId = config('services.google.sheets.spreadsheet_id');
+        $spreadsheet = $service->spreadsheets->get($spreadsheetId);
+
+        return (string) $spreadsheet->getProperties()->getTitle();
     }
 
     /**
-     * Read spreadsheet metadata and sheet tab names.
+     * Membaca daftar member dari sheet DAFTAR (header di baris 3, data mulai baris 4).
+     *
+     * @return array{spreadsheet: string, sheet: string, members: array<int, array<string, mixed>>}
      */
-    public function getSpreadsheetMetadata(): array
+    public function getMembers(string $sheetName = self::SHEET_NAME): array
     {
-        $spreadsheetId = $this->getSpreadsheetId();
+        $service = $this->makeService();
+        $spreadsheetId = config('services.google.sheets.spreadsheet_id');
+        $spreadsheet = $service->spreadsheets->get($spreadsheetId);
+        $title = (string) $spreadsheet->getProperties()->getTitle();
 
-        try {
-            $spreadsheet = $this->client()->spreadsheets->get($spreadsheetId, [
-                'fields' => 'properties.title,sheets.properties(sheetId,title,index,gridProperties)',
-            ]);
-        } catch (GoogleServiceException $e) {
-            throw new RuntimeException($this->formatGoogleException($e), $e->getCode(), $e);
-        }
+        $escapedSheet = str_replace("'", "''", $sheetName);
+        $range = "'{$escapedSheet}'!A3:F";
+        $values = $service->spreadsheets_values->get($spreadsheetId, $range)->getValues() ?? [];
 
-        $sheets = [];
-        foreach ($spreadsheet->getSheets() as $sheet) {
-            $props = $sheet->getProperties();
-            $sheets[] = [
-                'id' => $props->getSheetId(),
-                'title' => $props->getTitle(),
-                'index' => $props->getIndex(),
+        // Baris index 0 adalah header di baris 3 sheet
+        $members = [];
+
+        foreach ($values as $idx => $row) {
+            if ($idx === 0) {
+                continue;
+            }
+
+            $nama = trim((string) ($row[0] ?? ''));
+            $noMember = trim((string) ($row[1] ?? ''));
+            $tanggalAktif = trim((string) ($row[2] ?? ''));
+            $keterangan = trim((string) ($row[3] ?? ''));
+            $masaAktif = trim((string) ($row[4] ?? ''));
+            $noTelephone = trim((string) ($row[5] ?? ''));
+
+            // Lewati baris kosong atau baris placeholder yang hanya berisi nomor urut tanpa nama
+            if ($nama === '') {
+                continue;
+            }
+
+            $members[] = [
+                'sheet_row'     => $idx + 3,
+                'nama'          => $nama,
+                'no_member'     => $noMember,
+                'tanggal_aktif' => $tanggalAktif,
+                'keterangan'    => $keterangan,
+                'masa_aktif'    => $masaAktif,
+                'no_telephone'  => $noTelephone,
             ];
         }
 
         return [
-            'spreadsheet_id' => $spreadsheetId,
-            'spreadsheet_title' => $spreadsheet->getProperties()?->getTitle() ?? 'Untitled Spreadsheet',
-            'sheets' => $sheets,
+            'spreadsheet' => $title,
+            'sheet'       => $sheetName,
+            'members'     => $members,
         ];
     }
 
     /**
-     * Read rows from a Google Spreadsheet range.
+     * Sinkronisasi satu arah: Google Sheets -> Database MySQL (tanpa duplikasi).
+     *
+     * @return array{created: int, updated: int, skipped: int, total_sheets: int}
      */
-    public function readRange(?string $range = null): array
+    public function syncFromSheets(string $sheetName = self::SHEET_NAME): array
     {
-        $metadata = $this->getSpreadsheetMetadata();
-        $spreadsheetId = $metadata['spreadsheet_id'];
+        $data = $this->getMembers($sheetName);
+        $sheetRows = $data['members'];
 
-        $targetRange = trim((string) ($range ?: config('services.google_sheets.default_range', '')));
-        $firstSheetTitle = $metadata['sheets'][0]['title'] ?? 'Sheet1';
-        $sheetTitles = array_column($metadata['sheets'], 'title');
+        $existingByCode = Member::all()->keyBy('member_code');
 
-        if ($targetRange === '') {
-            $targetRange = $this->formatSheetRange($firstSheetTitle);
-        } elseif ($range === null && str_contains($targetRange, '!')) {
-            $requestedSheet = trim(explode('!', $targetRange, 2)[0], "'\" ");
-            if ($sheetTitles !== [] && !in_array($requestedSheet, $sheetTitles, true)) {
-                $targetRange = $this->formatSheetRange($firstSheetTitle);
+        $created = 0;
+        $updated = 0;
+        $skipped = 0;
+
+        foreach ($sheetRows as $row) {
+            $memberCode = $row['no_member'];
+            if ($memberCode === '') {
+                $skipped++;
+                continue;
+            }
+
+            $endDate = $this->parseSheetDate($row['tanggal_aktif']);
+            $status = $this->resolveStatus($row['keterangan'], $endDate);
+            $phone = $row['no_telephone'] !== '' ? $row['no_telephone'] : '-';
+
+            /** @var Member|null $existing */
+            $existing = $existingByCode->get($memberCode);
+
+            if (!$existing) {
+                $member = Member::create([
+                    'member_code'    => $memberCode,
+                    'full_name'      => $row['nama'],
+                    'phone'          => $phone,
+                    'password'       => Hash::make(Str::random(16)),
+                    'category'       => 'general',
+                    'start_date'     => $endDate ? $endDate->copy()->subMonth()->toDateString() : null,
+                    'end_date'       => $endDate?->toDateString(),
+                    'status'         => $status,
+                    'payment_status' => $status === 'pending' || $status === 'expired' ? 'unpaid' : 'paid',
+                ]);
+                $existingByCode->put($memberCode, $member);
+                $created++;
+                continue;
+            }
+
+            $dirty = false;
+
+            if ($existing->full_name !== $row['nama']) {
+                $existing->full_name = $row['nama'];
+                $dirty = true;
+            }
+
+            if ($row['no_telephone'] !== '' && $existing->phone !== $row['no_telephone']) {
+                $existing->phone = $row['no_telephone'];
+                $dirty = true;
+            }
+
+            $newEndDateStr = $endDate?->toDateString();
+            $oldEndDateStr = $existing->end_date?->toDateString();
+            if ($newEndDateStr !== null && $newEndDateStr !== $oldEndDateStr) {
+                $existing->end_date = $newEndDateStr;
+                $dirty = true;
+            }
+
+            if ($existing->status !== $status) {
+                $existing->status = $status;
+                $dirty = true;
+            }
+
+            if ($dirty) {
+                $existing->saveQuietly();
+                $updated++;
+            } else {
+                $skipped++;
+            }
+        }
+
+        return [
+            'created'      => $created,
+            'updated'      => $updated,
+            'skipped'      => $skipped,
+            'total_sheets' => count($sheetRows),
+        ];
+    }
+
+    /**
+     * Sinkronisasi satu member: Website (MySQL) -> Google Sheets (insert atau update tanpa duplikasi).
+     */
+    public function upsertMember(Member $member, string $sheetName = self::SHEET_NAME): void
+    {
+        $service = $this->makeService();
+        $spreadsheetId = config('services.google.sheets.spreadsheet_id');
+        $escapedSheet = str_replace("'", "''", $sheetName);
+
+        // Cari baris berdasarkan NO MEMBER (Kolom B) atau NAMA + NO TELEPHONE
+        $values = $service->spreadsheets_values->get($spreadsheetId, "'{$escapedSheet}'!A3:F")->getValues() ?? [];
+
+        $targetRow = null;
+        $lastDataRow = 3;
+
+        foreach ($values as $idx => $row) {
+            if ($idx === 0) {
+                continue;
+            }
+            $sheetRowNum = $idx + 3;
+            $rowName = trim((string) ($row[0] ?? ''));
+            $rowCode = trim((string) ($row[1] ?? ''));
+
+            if ($rowName !== '') {
+                $lastDataRow = $sheetRowNum;
+            }
+
+            if ($rowCode !== '' && $rowCode === $member->member_code) {
+                $targetRow = $sheetRowNum;
+                break;
+            }
+        }
+
+        // Jika belum ada di spreadsheet, tulis di baris baru setelah semua baris existing
+        if ($targetRow === null) {
+            $targetRow = max($lastDataRow + 1, count($values) + 3);
+        }
+
+        $phoneValue = $member->phone ?? '';
+        if ($phoneValue !== '' && (str_starts_with($phoneValue, '0') || str_starts_with($phoneValue, '+'))) {
+            $phoneValue = "'" . $phoneValue;
+        }
+
+        if ($member->end_date) {
+            $dateValue = $member->end_date->format('d/m/Y');
+            $ketValue = "=IF(C{$targetRow}>=TODAY(),\"Aktif\",\"Expired\")";
+            $daysValue = "=DAYS(C{$targetRow},TODAY())";
+        } else {
+            $dateValue = '';
+            $ketValue = $member->status === 'pending' ? 'Pending' : ($member->status_label ?? 'Pending');
+            $daysValue = '0';
+        }
+
+        $rowPayload = [[
+            $member->full_name,
+            $member->member_code,
+            $dateValue,
+            $ketValue,
+            $daysValue,
+            $phoneValue,
+        ]];
+
+        $body = new ValueRange(['values' => $rowPayload]);
+        $writeRange = "'{$escapedSheet}'!A{$targetRow}:F{$targetRow}";
+
+        $service->spreadsheets_values->update(
+            $spreadsheetId,
+            $writeRange,
+            $body,
+            ['valueInputOption' => 'USER_ENTERED']
+        );
+    }
+
+    protected function parseSheetDate(string $value): ?Carbon
+    {
+        $value = trim($value);
+        if ($value === '') {
+            return null;
+        }
+
+        foreach (['d/m/Y', 'j/n/Y', 'Y-m-d', 'd-m-Y', 'm/d/Y'] as $format) {
+            try {
+                $dt = Carbon::createFromFormat($format, $value);
+                if ($dt !== false) {
+                    return $dt->startOfDay();
+                }
+            } catch (\Throwable) {
+                // Coba format berikutnya
             }
         }
 
         try {
-            $response = $this->client()->spreadsheets_values->get($spreadsheetId, $targetRange);
-        } catch (GoogleServiceException $e) {
-            throw new RuntimeException($this->formatGoogleException($e), $e->getCode(), $e);
+            return Carbon::parse($value)->startOfDay();
+        } catch (\Throwable) {
+            return null;
         }
-
-        $rawValues = $response->getValues() ?? [];
-        $nonEmptyValues = array_values(array_filter(
-            $rawValues,
-            fn (array $row) => count(array_filter($row, fn ($cell) => trim((string) $cell) !== '')) > 0
-        ));
-
-        $headers = $nonEmptyValues[0] ?? [];
-        $rows = count($nonEmptyValues) > 1 ? array_slice($nonEmptyValues, 1) : [];
-        $columnCount = $nonEmptyValues !== []
-            ? max(array_map('count', $nonEmptyValues))
-            : 0;
-
-        for ($i = count($headers); $i < $columnCount; $i++) {
-            $headers[] = 'Kolom ' . ($i + 1);
-        }
-
-        return [
-            'spreadsheet_id' => $spreadsheetId,
-            'spreadsheet_title' => $metadata['spreadsheet_title'],
-            'sheets' => $metadata['sheets'],
-            'range' => $response->getRange() ?? $targetRange,
-            'headers' => $headers,
-            'rows' => $rows,
-            'raw_values' => $rawValues,
-            'total_rows' => count($nonEmptyValues),
-        ];
     }
 
-    private function formatSheetRange(string $sheetTitle, string $cells = 'A1:Z200'): string
+    protected function resolveStatus(string $keterangan, ?Carbon $endDate): string
     {
-        $escaped = str_replace("'", "''", $sheetTitle);
-        return "'{$escaped}'!{$cells}";
-    }
+        $ket = mb_strtolower(trim($keterangan));
 
-    /**
-     * Translate common Google API errors into clear actionable messages.
-     */
-    private function formatGoogleException(GoogleServiceException $e): string
-    {
-        $code = $e->getCode();
-        $message = $e->getMessage();
-        $emailHint = $this->serviceAccountEmail ? " ({$this->serviceAccountEmail})" : '';
-
-        if ($code === 403 && str_contains($message, 'has not been used in project')) {
-            return 'Google Sheets API belum diaktifkan di Google Cloud Console untuk project Service Account ini. Aktifkan "Google Sheets API" lalu coba lagi.';
+        if (str_contains($ket, 'pending')) {
+            return 'pending';
         }
 
-        if ($code === 403) {
-            return "Akses ditolak (403). Pastikan Google Spreadsheet sudah di-Share (Viewer/Editor) ke email Service Account{$emailHint}.";
+        if ($endDate !== null) {
+            $days = now()->startOfDay()->diffInDays($endDate->copy()->startOfDay(), false);
+            if ($days <= 0) {
+                return 'expired';
+            }
+            if ($days <= 7) {
+                return 'expiring';
+            }
+
+            return 'active';
         }
 
-        if ($code === 404) {
-            return 'Spreadsheet tidak ditemukan (404). Periksa kembali GOOGLE_SHEETS_SPREADSHEET_ID di file .env.';
+        if (str_contains($ket, 'expired')) {
+            return 'expired';
+        }
+        if (str_contains($ket, 'aktif')) {
+            return 'active';
         }
 
-        return "Gagal mengakses Google Sheets API ({$code}): {$message}";
+        return 'pending';
     }
 }

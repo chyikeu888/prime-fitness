@@ -3,6 +3,12 @@
 
 @section('content')
 
+@if(!empty($syncWarning))
+<div style="margin-bottom:18px;padding:12px 16px;border-radius:8px;border:1px solid rgba(251,191,36,0.35);background:rgba(251,191,36,0.08);color:#fcd34d;font-size:13px;">
+    {{ $syncWarning }}
+</div>
+@endif
+
 {{-- Stat Cards --}}
 <div class="admin-stat-grid">
     <div class="admin-stat">
@@ -21,9 +27,9 @@
         <div class="admin-stat-sub">{{ now()->format('d M Y') }}</div>
     </div>
     <div class="admin-stat">
-        <div class="admin-stat-label">Belum Bayar</div>
-        <div class="admin-stat-value red">{{ $stats['unpaid'] }}</div>
-        <div class="admin-stat-sub">perlu tindak lanjut</div>
+        <div class="admin-stat-label">Expired</div>
+        <div class="admin-stat-value red">{{ $stats['expired'] }}</div>
+        <div class="admin-stat-sub">masa aktif habis</div>
     </div>
 </div>
 
@@ -33,7 +39,7 @@
         ['route' => 'admin.members.index', 'icon' => '<circle cx="12" cy="8" r="4"/><path d="M4 22a8 8 0 0 1 16 0"/>', 'title' => 'Kelola Member', 'desc' => 'Tambah, edit, cek masa aktif'],
         ['route' => 'admin.payments.index', 'icon' => '<rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/>', 'title' => 'Pembayaran', 'desc' => 'Catat transaksi & perpanjangan'],
         ['route' => 'admin.checkins.index', 'icon' => '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>', 'title' => 'Check-in', 'desc' => 'Scan & catat kedatangan'],
-        ['route' => 'admin.reminders.index', 'icon' => '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>', 'title' => 'Pengingat', 'desc' => 'Kelola reminder perpanjangan'],
+        ['route' => 'admin.analytics.index', 'icon' => '<path d="M3 3v18h18"/><rect x="7" y="10" width="3" height="7"/><rect x="12" y="6" width="3" height="11"/><rect x="17" y="13" width="3" height="4"/>', 'title' => 'Reminder', 'desc' => 'Statistik & reminder WhatsApp'],
     ] as $ql)
     <a href="{{ route($ql['route']) }}" class="quick-link">
         <div class="quick-link-icon">

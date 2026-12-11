@@ -7,18 +7,41 @@ use App\Models\CheckIn;
 use App\Models\Member;
 use App\Models\MembershipPlan;
 use App\Models\Payment;
+use App\Services\GoogleSheetsService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 
 class AdminDashboardController extends Controller
 {
+    public function __construct(protected GoogleSheetsService $sheets)
+    {
+    }
+
     public function index()
     {
+        $syncWarning = null;
+
+        if (!Cache::has('google_sheets_members_synced_recently')) {
+            try {
+                $this->sheets->syncFromSheets();
+                Cache::put('google_sheets_members_synced_recently', true, now()->addSeconds(30));
+            } catch (\Throwable $e) {
+                Log::warning('Sinkronisasi otomatis Google Sheets pada Dashboard Admin gagal: ' . $e->getMessage());
+                $syncWarning = 'Sinkronisasi Google Sheets sementara tidak tersedia: ' . $e->getMessage();
+            }
+        }
+
+        $summary = Member::calculateEndDateStats();
+
         $stats = [
-            'total_active'   => Member::where('status', 'active')->count(),
-            'expiring'       => Member::where('status', 'expiring')->count(),
+            'total_active'   => $summary['active'],
+            'expiring'       => $summary['expiring_7'],
             'checkins_today' => CheckIn::whereDate('checked_in_at', today())->count(),
+            'expired'        => $summary['expired'],
+            'incomplete'     => $summary['incomplete'],
             'unpaid'         => Member::where('payment_status', 'unpaid')->count(),
-            'total_members'  => Member::count(),
+            'total_members'  => $summary['total'],
             'pending'        => Member::where('status', 'pending')->count(),
         ];
 
@@ -34,6 +57,6 @@ class AdminDashboardController extends Controller
             ->limit(5)
             ->get();
 
-        return view('admin.dashboard', compact('stats', 'recentMembers', 'plans', 'recentPayments'));
+        return view('admin.dashboard', compact('stats', 'recentMembers', 'plans', 'recentPayments', 'syncWarning'));
     }
 }

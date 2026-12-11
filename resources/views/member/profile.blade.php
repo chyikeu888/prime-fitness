@@ -24,6 +24,7 @@
         </a>
         <nav>
             <a href="{{ route('member.dashboard') }}">Beranda</a>
+            <a href="{{ route('member.payments') }}">Pembayaran</a>
             <a href="{{ route('member.profile') }}" class="active">Profil</a>
         </nav>
         <div class="member-account">
@@ -43,6 +44,7 @@
 
     <div class="member-mobile-nav container">
         <a href="{{ route('member.dashboard') }}">Beranda</a>
+        <a href="{{ route('member.payments') }}">Pembayaran</a>
         <a href="{{ route('member.profile') }}" class="active">Profil</a>
     </div>
 
@@ -90,19 +92,15 @@
                 </div>
             </div>
 
-            <div class="profile-hero-actions">
-                <button type="button" class="angle-btn" data-open-profile-modal>
-                    <span>
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
-                        Edit Profile
-                    </span>
+            <div class="profile-hero-qr">
+                <button type="button" class="profile-qr-card" id="openMemberQrModalBtn" title="Klik untuk memperbesar QR Code">
+                    <div id="memberQrBox" class="profile-qr-box" data-qr-payload="{{ $member->qr_payload }}" aria-label="QR Code Member {{ $member->member_code }}"></div>
+                    <div class="profile-qr-meta">
+                        <span>QR CHECK-IN</span>
+                        <strong>{{ $member->member_code }}</strong>
+                        <small>Ketuk untuk perbesar</small>
+                    </div>
                 </button>
-                <a href="{{ route('member.dashboard') }}" class="angle-btn angle-btn--outline profile-link-btn">
-                    <span>
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7v10M3 9v6M18 7v10M21 9v6M6 12h12"/></svg>
-                        Lihat Paket
-                    </span>
-                </a>
             </div>
         </section>
 
@@ -231,8 +229,8 @@
                             {{ $bmi !== null ? number_format($bmi, 1) : '--.-' }}
                         </div>
                         <div class="profile-bmi-meta">
-                            @if($bmiCategory)
-                            <span class="profile-bmi-badge profile-bmi-badge--{{ $bmiCategory['key'] }}">{{ $bmiCategory['label'] }}</span>
+                            @if($bmiCategory && $bmi !== null)
+                            <span class="profile-bmi-badge profile-bmi-badge--{{ $bmiCategory['key'] ?? 'empty' }}">{{ $bmiCategory['label'] ?? 'Belum Diukur' }}</span>
                             <p>BMI dihitung berdasarkan tinggi ({{ $heightDisplay }} cm) dan berat ({{ $weightDisplay }} kg) pada profil Anda.</p>
                             @else
                             <span class="profile-bmi-badge profile-bmi-badge--empty">Belum Diukur</span>
@@ -243,8 +241,8 @@
 
                     <div class="profile-bmi-scale-wrap">
                         <div class="profile-bmi-scale">
-                            @if($bmiCategory)
-                            <span class="profile-bmi-marker" style="left: {{ $bmiCategory['percent'] }}%;" title="BMI {{ number_format($bmi, 1) }}"></span>
+                            @if($bmiCategory && $bmi !== null)
+                            <span class="profile-bmi-marker" style="left: {{ $bmiCategory['percent'] ?? 0 }}%;" title="BMI {{ number_format($bmi, 1) }}"></span>
                             @endif
                         </div>
                         <div class="profile-bmi-labels">
@@ -362,7 +360,7 @@
                         </div>
                         <div class="profile-activity-right">
                             <strong class="{{ $checkIn->access_status === 'allowed' ? 'is-allowed' : 'is-blocked' }}">
-                                {{ $checkIn->access_status === 'allowed' ? 'MASUK' : 'DITOLAK' }}
+                                {{ $checkIn->access_status === 'allowed' ? 'BERHASIL' : 'DITOLAK' }}
                             </strong>
                             <small>CHECK-IN</small>
                         </div>
@@ -471,6 +469,26 @@
         </form>
     </div>
 </div>
+{{-- Modal Perbesar QR Code Member --}}
+<div id="memberQrModal" class="profile-modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="memberQrModalTitle">
+    <div class="profile-modal-backdrop" data-close-qr-modal></div>
+    <div class="profile-modal-dialog" style="max-width:400px;">
+        <div class="profile-modal-head">
+            <div>
+                <span class="dashboard-eyebrow">QR Check-in Member</span>
+                <h2 id="memberQrModalTitle">{{ strtoupper($member->full_name) }}</h2>
+            </div>
+            <button type="button" class="profile-modal-close" data-close-qr-modal aria-label="Tutup">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+        </div>
+        <div class="profile-modal-body" style="text-align:center;padding:24px;">
+            <div id="memberQrBoxLarge" class="profile-qr-box-lg" aria-label="QR Code Besar {{ $member->member_code }}"></div>
+            <div style="margin-top:16px;font-family:monospace;font-size:15px;font-weight:800;color:var(--cyan);letter-spacing:0.06em;">{{ $member->member_code }}</div>
+            <p style="margin-top:6px;color:var(--muted);font-size:12px;">Tunjukkan QR Code ini ke admin di meja check-in.</p>
+        </div>
+    </div>
+</div>
 @endsection
 
 @push('scripts')
@@ -507,6 +525,59 @@
 
         if (modal.classList.contains('is-open')) {
             document.body.style.overflow = 'hidden';
+        }
+    })();
+</script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<script>
+    (function () {
+        const box = document.getElementById('memberQrBox');
+        const largeBox = document.getElementById('memberQrBoxLarge');
+        const qrModal = document.getElementById('memberQrModal');
+        const openBtn = document.getElementById('openMemberQrModalBtn');
+        if (!box) return;
+        const payload = box.getAttribute('data-qr-payload') || '';
+        if (!payload || typeof qrcode !== 'function') return;
+
+        function renderQr(target, size, svgSize) {
+            if (!target) return;
+            const qr = qrcode(0, 'M');
+            qr.addData(payload);
+            qr.make();
+            target.innerHTML = qr.createSvgTag(size, 0);
+            const svg = target.querySelector('svg');
+            if (svg) {
+                svg.setAttribute('width', String(svgSize));
+                svg.setAttribute('height', String(svgSize));
+                svg.style.display = 'block';
+            }
+        }
+
+        renderQr(box, 4, 104);
+        renderQr(largeBox, 8, 240);
+
+        if (qrModal && openBtn) {
+            const closeQrModal = () => {
+                qrModal.classList.remove('is-open');
+                qrModal.setAttribute('aria-hidden', 'true');
+                document.body.style.overflow = '';
+            };
+
+            openBtn.addEventListener('click', () => {
+                qrModal.classList.add('is-open');
+                qrModal.setAttribute('aria-hidden', 'false');
+                document.body.style.overflow = 'hidden';
+            });
+
+            qrModal.querySelectorAll('[data-close-qr-modal]').forEach((el) => {
+                el.addEventListener('click', closeQrModal);
+            });
+
+            document.addEventListener('keydown', (event) => {
+                if (event.key === 'Escape' && qrModal.classList.contains('is-open')) {
+                    closeQrModal();
+                }
+            });
         }
     })();
 </script>

@@ -6,16 +6,47 @@ use App\Http\Controllers\Controller;
 use App\Models\Member;
 use App\Models\MembershipPlan;
 use App\Models\Payment;
+use App\Services\GoogleSheetsService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 class MemberManageController extends Controller
 {
+    public function __construct(protected GoogleSheetsService $sheets)
+    {
+    }
+
     public function index(Request $request)
     {
-        $query = Member::with('plan')->orderByDesc('created_at');
+        $syncWarning = null;
+
+        // Sinkronisasi otomatis dari Google Sheets (throttle 30 detik agar paginasi & pencarian tetap cepat)
+        if (!Cache::has('google_sheets_members_synced_recently')) {
+            try {
+                $this->sheets->syncFromSheets();
+                Cache::put('google_sheets_members_synced_recently', true, now()->addSeconds(30));
+            } catch (\Throwable $e) {
+                Log::warning('Sinkronisasi otomatis Google Sheets gagal: ' . $e->getMessage());
+                $syncWarning = 'Sinkronisasi Google Sheets sementara tidak tersedia: ' . $e->getMessage();
+            }
+        }
+
+        $query = Member::with('plan');
+
+        $driver = \Illuminate\Support\Facades\DB::connection()->getDriverName();
+        if ($driver === 'sqlite') {
+            $query->orderByRaw("CASE WHEN member_code != '' AND member_code NOT GLOB '*[^0-9]*' THEN 0 ELSE 1 END ASC")
+                  ->orderByRaw('CAST(member_code AS INTEGER) ASC')
+                  ->orderBy('id', 'asc');
+        } else {
+            $query->orderByRaw("CASE WHEN member_code REGEXP '^[0-9]+$' THEN 0 ELSE 1 END ASC")
+                  ->orderByRaw('CAST(member_code AS UNSIGNED) ASC')
+                  ->orderBy('id', 'asc');
+        }
 
         if ($search = $request->input('search')) {
             $query->where(function ($q) use ($search) {
@@ -31,7 +62,21 @@ class MemberManageController extends Controller
         }
 
         $members = $query->paginate(20)->withQueryString();
-        return view('admin.members.index', compact('members'));
+        return view('admin.members.index', compact('members', 'syncWarning'));
+    }
+
+    public function syncSheets()
+    {
+        try {
+            $result = $this->sheets->syncFromSheets();
+            Cache::put('google_sheets_members_synced_recently', true, now()->addSeconds(30));
+
+            return redirect()->route('admin.members.index')
+                ->with('success', "Sinkronisasi Google Sheets selesai: {$result['created']} baru, {$result['updated']} diperbarui (total {$result['total_sheets']} baris).");
+        } catch (\Throwable $e) {
+            return redirect()->route('admin.members.index')
+                ->with('error', 'Gagal menyinkronkan Google Sheets: ' . $e->getMessage());
+        }
     }
 
     public function create()
@@ -66,8 +111,7 @@ class MemberManageController extends Controller
 
         $temporaryPassword = Str::password(10, symbols: false);
 
-        $member = Member::create(array_merge($data, [
-            'member_code' => Member::generateMemberCode(),
+        $member = Member::createWithSequentialCode(array_merge($data, [
             'password'    => Hash::make($temporaryPassword),
             'end_date'    => $end->toDateString(),
             'status'      => $status,
@@ -86,6 +130,12 @@ class MemberManageController extends Controller
                 'period_start' => $data['start_date'],
                 'period_end'   => $end->toDateString(),
             ]);
+        }
+
+        try {
+            $this->sheets->upsertMember($member);
+        } catch (\Throwable $e) {
+            Log::warning('Gagal sinkronisasi member ke Google Sheets: ' . $e->getMessage());
         }
 
         return redirect()->route('admin.members.show', $member)
@@ -122,6 +172,13 @@ class MemberManageController extends Controller
         ]);
 
         $member->update($data);
+
+        try {
+            $this->sheets->upsertMember($member->fresh());
+        } catch (\Throwable $e) {
+            Log::warning('Gagal memperbarui member di Google Sheets: ' . $e->getMessage());
+        }
+
         return redirect()->route('admin.members.show', $member)
             ->with('success', 'Data member berhasil diperbarui.');
     }
@@ -135,14 +192,22 @@ class MemberManageController extends Controller
 
     public function checkin(Request $request, Member $member)
     {
-        $status = in_array($member->status, ['active', 'expiring']) ? 'allowed' : 'blocked';
+        $access = $member->evaluateCheckInAccess();
+
+        if (!$access['allowed']) {
+            return back()->with('checkin_denied', [
+                'reason_title' => $access['reason_title'],
+                'reason_lines' => $access['reason_lines'],
+                'member_name'  => $member->full_name,
+                'member_code'  => $member->member_code,
+            ]);
+        }
+
         $member->checkIns()->create([
             'checked_in_at' => now(),
-            'access_status' => $status,
+            'access_status' => 'allowed',
         ]);
-        return back()->with(
-            $status === 'allowed' ? 'success' : 'error',
-            $status === 'allowed' ? 'Check-in berhasil dicatat.' : 'Akses ditolak: masa aktif habis.'
-        );
+
+        return back()->with('success', 'Check-in berhasil dicatat.');
     }
 }

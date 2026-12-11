@@ -40,6 +40,10 @@
             top: 0; bottom: 0; left: 0;
             z-index: 50;
             overflow-y: auto;
+            transition: transform 0.22s ease;
+        }
+        body.sidebar-collapsed .admin-sidebar {
+            transform: translateX(-100%);
         }
         .admin-sidebar-brand {
             padding: 22px 20px;
@@ -70,13 +74,32 @@
         .admin-sidebar-footer button:hover { color: var(--red); }
 
         /* Main */
-        .admin-main { margin-left: 220px; flex: 1; display: flex; flex-direction: column; min-height: 100vh; }
+        .admin-main { margin-left: 220px; flex: 1; display: flex; flex-direction: column; min-height: 100vh; transition: margin-left 0.22s ease; }
+        body.sidebar-collapsed .admin-main { margin-left: 0; }
         .admin-topbar {
             height: 58px; padding: 0 28px;
             display: flex; align-items: center; justify-content: space-between;
             border-bottom: 1px solid var(--line);
             background: var(--bg);
             position: sticky; top: 0; z-index: 10;
+        }
+        .admin-topbar-left { display: flex; align-items: center; gap: 14px; }
+        .admin-sidebar-toggle {
+            width: 34px; height: 34px;
+            display: grid; place-items: center;
+            border-radius: 6px;
+            border: 1px solid var(--line);
+            background: var(--bg-2);
+            color: var(--muted);
+            transition: color 0.15s, border-color 0.15s;
+        }
+        .admin-sidebar-toggle:hover { color: var(--cyan); border-color: var(--cyan); }
+        .admin-sidebar-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 45;
+            background: rgba(6, 10, 16, 0.65);
         }
         .admin-topbar h1 { font-family: var(--font-barlow); font-style: italic; font-size: 22px; }
         .admin-topbar-info { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 11px; }
@@ -174,6 +197,146 @@
             .admin-stat-grid { grid-template-columns: repeat(2, 1fr); }
             .quick-links { grid-template-columns: repeat(2, 1fr); }
         }
+        @media (max-width: 900px) {
+            .admin-sidebar { transform: translateX(-100%); }
+            .admin-main { margin-left: 0; }
+            body.sidebar-mobile-open .admin-sidebar { transform: translateX(0); }
+            body.sidebar-mobile-open .admin-sidebar-backdrop { display: block; }
+        }
+
+        /* Popup Gagal Check-in (Akses Ditolak) */
+        .checkin-denied-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 160;
+            background: rgba(5, 8, 13, 0.8);
+            backdrop-filter: blur(4px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .checkin-denied-backdrop.is-closed {
+            display: none;
+        }
+        .checkin-denied-card {
+            position: relative;
+            width: 100%;
+            max-width: 500px;
+            background: #101620;
+            border: 1px solid rgba(159, 178, 189, 0.22);
+            border-radius: 14px;
+            padding: 36px 34px 32px;
+            text-align: center;
+            box-shadow: 0 28px 70px rgba(0, 0, 0, 0.68);
+        }
+        .checkin-denied-close {
+            position: absolute;
+            top: 18px;
+            right: 18px;
+            background: none;
+            border: 0;
+            color: #cbd5e1;
+            padding: 4px;
+            line-height: 1;
+        }
+        .checkin-denied-close:hover {
+            color: #ffffff;
+        }
+        .checkin-denied-icon {
+            width: 54px;
+            height: 54px;
+            margin: 0 auto;
+            border-radius: 50%;
+            border: 2.5px solid #ef4444;
+            color: #ef4444;
+            display: grid;
+            place-items: center;
+            box-shadow: 0 0 24px rgba(239, 68, 68, 0.16);
+        }
+        .checkin-denied-eyebrow {
+            margin-top: 16px;
+            color: #ef4444;
+            font-size: 12px;
+            font-weight: 800;
+            letter-spacing: 0.14em;
+            text-transform: uppercase;
+        }
+        .checkin-denied-title {
+            margin-top: 10px;
+            color: #ffffff;
+            font-family: var(--font-figtree), sans-serif;
+            font-size: 27px;
+            font-weight: 800;
+            letter-spacing: 0.02em;
+            line-height: 1.2;
+            text-transform: uppercase;
+        }
+        .checkin-denied-desc {
+            margin-top: 12px;
+            color: var(--muted);
+            font-size: 13.5px;
+            line-height: 1.6;
+        }
+        .checkin-denied-member {
+            margin-top: 24px;
+            background: #1a2330;
+            border: 1px solid rgba(159, 178, 189, 0.14);
+            border-radius: 10px;
+            padding: 16px 22px;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            text-align: left;
+        }
+        .checkin-denied-col + .checkin-denied-col {
+            border-left: 1px solid rgba(159, 178, 189, 0.16);
+            padding-left: 22px;
+        }
+        .checkin-denied-col:first-child {
+            padding-right: 16px;
+        }
+        .checkin-denied-col small {
+            display: block;
+            color: var(--muted);
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+        }
+        .checkin-denied-col strong {
+            display: block;
+            margin-top: 5px;
+            color: #ffffff;
+            font-size: 16px;
+            font-weight: 800;
+            word-break: break-word;
+        }
+        .checkin-denied-btn {
+            margin-top: 24px;
+            min-width: 164px;
+            height: 42px;
+            padding: 0 28px;
+            border-radius: 8px;
+            border: 1px solid rgba(159, 178, 189, 0.34);
+            background: transparent;
+            color: #ffffff;
+            font-size: 12px;
+            font-weight: 800;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+            transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+        }
+        .checkin-denied-btn:hover {
+            border-color: var(--cyan);
+            color: var(--cyan);
+            background: rgba(41, 194, 236, 0.06);
+        }
+        @media (max-width: 520px) {
+            .checkin-denied-card { padding: 30px 20px 26px; }
+            .checkin-denied-title { font-size: 22px; }
+            .checkin-denied-member { grid-template-columns: 1fr; gap: 12px; }
+            .checkin-denied-col + .checkin-denied-col { border-left: 0; border-top: 1px solid rgba(159, 178, 189, 0.16); padding-left: 0; padding-top: 12px; }
+        }
     </style>
     @stack('styles')
 </head>
@@ -198,6 +361,10 @@
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
             Paket
         </a>
+        <a href="{{ route('admin.analytics.index') }}" class="{{ request()->routeIs('admin.analytics.*') ? 'active' : '' }}">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><rect x="7" y="10" width="3" height="7"/><rect x="12" y="6" width="3" height="11"/><rect x="17" y="13" width="3" height="4"/></svg>
+            Reminder
+        </a>
         <div class="admin-nav-group">Operasional</div>
         <a href="{{ route('admin.payments.index') }}" class="{{ request()->routeIs('admin.payments.*') ? 'active' : '' }}">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
@@ -206,10 +373,6 @@
         <a href="{{ route('admin.checkins.index') }}" class="{{ request()->routeIs('admin.checkins.*') ? 'active' : '' }}">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
             Check-in
-        </a>
-        <a href="{{ route('admin.reminders.index') }}" class="{{ request()->routeIs('admin.reminders.*') ? 'active' : '' }}">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-            Pengingat
         </a>
     </nav>
     <div class="admin-sidebar-footer">
@@ -226,9 +389,16 @@
     </div>
 </aside>
 
+<div class="admin-sidebar-backdrop" id="adminSidebarBackdrop"></div>
+
 <main class="admin-main">
     <div class="admin-topbar">
-        <h1>@yield('title', 'Dashboard')</h1>
+        <div class="admin-topbar-left">
+            <button type="button" class="admin-sidebar-toggle" id="adminSidebarToggle" title="Sembunyikan / Tampilkan Sidebar" aria-label="Toggle Sidebar">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+            </button>
+            <h1>@yield('title', 'Dashboard')</h1>
+        </div>
         <div class="admin-topbar-info">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
             {{ now()->isoFormat('dddd, D MMMM Y') }}
@@ -250,11 +420,94 @@
         @yield('content')
     </div>
 </main>
+
+@if(session('checkin_denied'))
+@php $denied = session('checkin_denied'); @endphp
+<div class="checkin-denied-backdrop" id="checkinDeniedModal" role="alertdialog" aria-modal="true" aria-labelledby="checkinDeniedTitle">
+    <div class="checkin-denied-card">
+        <button type="button" class="checkin-denied-close" data-close-checkin-denied aria-label="Tutup">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+
+        <div class="checkin-denied-icon" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="7" x2="12" y2="13"/><circle cx="12" cy="17" r="0.6" fill="currentColor"/></svg>
+        </div>
+
+        <div class="checkin-denied-eyebrow">AKSES DITOLAK</div>
+        <h2 class="checkin-denied-title" id="checkinDeniedTitle">{{ $denied['reason_title'] ?? 'MASA AKTIF HABIS' }}</h2>
+
+        <p class="checkin-denied-desc">
+            @foreach(($denied['reason_lines'] ?? []) as $idx => $line)
+                @if($idx > 0)<br>@endif{{ $line }}
+            @endforeach
+        </p>
+
+        <div class="checkin-denied-member">
+            <div class="checkin-denied-col">
+                <small>Nama Member</small>
+                <strong>{{ $denied['member_name'] ?? '—' }}</strong>
+            </div>
+            <div class="checkin-denied-col">
+                <small>Kode Member</small>
+                <strong>{{ $denied['member_code'] ?? '—' }}</strong>
+            </div>
+        </div>
+
+        <button type="button" class="checkin-denied-btn" data-close-checkin-denied>TUTUP</button>
+    </div>
+</div>
+@endif
+
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     document.querySelectorAll('.flash-message').forEach(function(el) {
         setTimeout(function() { el.style.opacity = '0'; setTimeout(function() { el.remove(); }, 400); }, 4000);
     });
+
+    const deniedModal = document.getElementById('checkinDeniedModal');
+    if (deniedModal) {
+        const closeDenied = function() {
+            deniedModal.classList.add('is-closed');
+        };
+        deniedModal.querySelectorAll('[data-close-checkin-denied]').forEach(function(btn) {
+            btn.addEventListener('click', closeDenied);
+        });
+        deniedModal.addEventListener('click', function(e) {
+            if (e.target === deniedModal) {
+                closeDenied();
+            }
+        });
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape' && !deniedModal.classList.contains('is-closed')) {
+                closeDenied();
+            }
+        });
+    }
+
+    const toggleBtn = document.getElementById('adminSidebarToggle');
+    const backdrop = document.getElementById('adminSidebarBackdrop');
+    const storageKey = 'prime_admin_sidebar_hidden';
+
+    if (window.innerWidth > 900 && localStorage.getItem(storageKey) === '1') {
+        document.body.classList.add('sidebar-collapsed');
+    }
+
+    if (toggleBtn) {
+        toggleBtn.addEventListener('click', function() {
+            if (window.innerWidth <= 900) {
+                document.body.classList.toggle('sidebar-mobile-open');
+            } else {
+                const collapsed = document.body.classList.toggle('sidebar-collapsed');
+                localStorage.setItem(storageKey, collapsed ? '1' : '0');
+            }
+        });
+    }
+
+    if (backdrop) {
+        backdrop.addEventListener('click', function() {
+            document.body.classList.remove('sidebar-mobile-open');
+        });
+    }
 });
 </script>
 @stack('scripts')

@@ -2,11 +2,13 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 class Member extends Authenticatable
 {
@@ -16,6 +18,7 @@ class Member extends Authenticatable
 
     protected $fillable = [
         'member_code',
+        'qr_token',
         'full_name',
         'phone',
         'email',
@@ -52,6 +55,138 @@ class Member extends Authenticatable
         'password' => 'hashed',
     ];
 
+    protected static function booted(): void
+    {
+        static::creating(function (Member $member) {
+            if (empty($member->qr_token)) {
+                $member->qr_token = static::generateQrToken();
+            }
+        });
+    }
+
+    public static function generateQrToken(): string
+    {
+        do {
+            $token = bin2hex(random_bytes(20));
+        } while (static::where('qr_token', $token)->exists());
+
+        return $token;
+    }
+
+    public function ensureQrToken(): string
+    {
+        if (empty($this->qr_token)) {
+            $this->qr_token = static::generateQrToken();
+            $this->saveQuietly();
+        }
+
+        return $this->qr_token;
+    }
+
+    public function getQrPayloadAttribute(): string
+    {
+        $token = $this->ensureQrToken();
+        $sig = substr(hash_hmac('sha256', $token, (string) config('app.key')), 0, 16);
+
+        return "PFM1.{$token}.{$sig}";
+    }
+
+    public static function verifyQrPayload(string $payload): ?self
+    {
+        $payload = trim($payload);
+        if ($payload === '') {
+            return null;
+        }
+
+        if (str_starts_with($payload, 'PFM1.')) {
+            $parts = explode('.', $payload);
+            if (count($parts) !== 3) {
+                return null;
+            }
+
+            [, $token, $sig] = $parts;
+            if ($token === '' || $sig === '') {
+                return null;
+            }
+
+            $expected = substr(hash_hmac('sha256', $token, (string) config('app.key')), 0, 16);
+            if (!hash_equals($expected, $sig)) {
+                return null;
+            }
+
+            return static::where('qr_token', $token)->first();
+        }
+
+        return static::where('qr_token', $payload)->first();
+    }
+
+    /**
+     * Evaluasi apakah member diizinkan check-in beserta alasan penolakan jika tidak aktif.
+     *
+     * @return array{allowed: bool, reason_title: ?string, reason_lines: array<int, string>}
+     */
+    public function evaluateCheckInAccess(): array
+    {
+        if ($this->status === 'pending') {
+            return [
+                'allowed'      => false,
+                'reason_title' => 'BELUM BERLANGGANAN',
+                'reason_lines' => [
+                    'Member belum memiliki paket membership yang aktif.',
+                    'Silakan selesaikan pembayaran atau aktivasi paket untuk mulai berlatih.',
+                ],
+            ];
+        }
+
+        if ($this->end_date) {
+            $daysDiff = now()->startOfDay()->diffInDays($this->end_date->copy()->startOfDay(), false);
+            if ($daysDiff >= 0) {
+                return [
+                    'allowed'      => true,
+                    'reason_title' => null,
+                    'reason_lines' => [],
+                ];
+            }
+
+            return [
+                'allowed'      => false,
+                'reason_title' => 'MASA AKTIF HABIS',
+                'reason_lines' => [
+                    'Masa membership Anda telah berakhir.',
+                    'Silakan perpanjang masa aktif untuk kembali berlatih.',
+                ],
+            ];
+        }
+
+        if (in_array($this->status, ['active', 'expiring'], true)) {
+            return [
+                'allowed'      => true,
+                'reason_title' => null,
+                'reason_lines' => [],
+            ];
+        }
+
+        if ($this->status === 'expired') {
+            return [
+                'allowed'      => false,
+                'reason_title' => 'MASA AKTIF HABIS',
+                'reason_lines' => [
+                    'Masa membership Anda telah berakhir.',
+                    'Silakan perpanjang masa aktif untuk kembali berlatih.',
+                ],
+            ];
+        }
+
+        return [
+            'allowed'      => false,
+            'reason_title' => 'BELUM BERLANGGANAN',
+            'reason_lines' => [
+                'Member belum memiliki paket membership yang aktif.',
+                'Silakan selesaikan pembayaran atau aktivasi paket untuk mulai berlatih.',
+            ],
+        ];
+    }
+
     public function getRoleAttribute(): string
     {
         return 'member';
@@ -79,17 +214,29 @@ class Member extends Authenticatable
 
     public function getDaysRemainingAttribute(): int
     {
-        if (!$this->end_date) return 0;
-        $remaining = now()->diffInDays($this->end_date, false);
+        if (!$this->end_date) {
+            return 0;
+        }
+
+        $remaining = now()->startOfDay()->diffInDays($this->end_date->copy()->startOfDay(), false);
+
         return max(0, (int) $remaining);
     }
 
     public function getProgressPercentAttribute(): int
     {
-        if (!$this->start_date || !$this->end_date) return 0;
-        $total = $this->start_date->diffInDays($this->end_date);
-        if ($total <= 0) return 0;
-        $elapsed = $this->start_date->diffInDays(now());
+        if (!$this->start_date || !$this->end_date) {
+            return 0;
+        }
+
+        $total = $this->start_date->copy()->startOfDay()->diffInDays($this->end_date->copy()->startOfDay());
+
+        if ($total <= 0) {
+            return 0;
+        }
+
+        $elapsed = max(0, $this->start_date->copy()->startOfDay()->diffInDays(now()->startOfDay(), false));
+
         return min(100, (int) round(($elapsed / $total) * 100));
     }
 
@@ -111,8 +258,12 @@ class Member extends Authenticatable
 
     public function updateMembershipStatus(): void
     {
-        if (!$this->end_date) return;
+        if (!$this->end_date) {
+            return;
+        }
+
         $days = $this->days_remaining;
+
         if ($days <= 0) {
             $this->status = 'expired';
         } elseif ($days <= 7) {
@@ -120,20 +271,129 @@ class Member extends Authenticatable
         } else {
             $this->status = 'active';
         }
+
         $this->saveQuietly();
+    }
+
+    /**
+     * Hitung ringkasan status keanggotaan berdasarkan end_date (startOfDay).
+     * Dipakai bersama oleh Dashboard Admin dan Analitik Member agar angkanya selalu sama.
+     */
+    public static function calculateEndDateStats(?Carbon $today = null): array
+    {
+        $today = ($today ?? now())->copy()->startOfDay();
+        $members = static::query()->get(['id', 'end_date']);
+
+        $active = 0;
+        $expiring7 = 0;
+        $expiring3 = 0;
+        $activeOver3 = 0;
+        $expired = 0;
+        $recentExpired = 0;
+        $inactive = 0;
+        $longExpired = 0;
+        $incomplete = 0;
+
+        foreach ($members as $member) {
+            if (!$member->end_date) {
+                $incomplete++;
+                continue;
+            }
+
+            $daysDiff = $today->diffInDays($member->end_date->copy()->startOfDay(), false);
+
+            if ($daysDiff >= 0) {
+                $active++;
+                if ($daysDiff <= 7) {
+                    $expiring7++;
+                }
+                if ($daysDiff <= 3) {
+                    $expiring3++;
+                } else {
+                    $activeOver3++;
+                }
+            } else {
+                $expired++;
+                if ($daysDiff >= -5) {
+                    $recentExpired++;
+                } elseif ($daysDiff >= -20) {
+                    $inactive++;
+                } else {
+                    $longExpired++;
+                }
+            }
+        }
+
+        return [
+            'total'          => $members->count(),
+            'active'         => $active,
+            'expiring_7'     => $expiring7,
+            'expiring_3'     => $expiring3,
+            'active_over_3'  => $activeOver3,
+            'expired'        => $expired,
+            'recent_expired' => $recentExpired,
+            'inactive'       => $inactive,
+            'long_expired'   => $longExpired,
+            'incomplete'     => $incomplete,
+        ];
     }
 
     public static function generateMemberCode(): string
     {
-        $year = now()->year;
-        $last = static::whereYear('created_at', $year)->max('id') ?? 0;
-        return 'PRM-' . $year . '-' . str_pad($last + 1, 4, '0', STR_PAD_LEFT);
+        $driver = DB::connection()->getDriverName();
+
+        if ($driver === 'sqlite') {
+            $maxNumeric = static::query()
+                ->whereRaw("member_code != '' AND member_code NOT GLOB '*[^0-9]*'")
+                ->max(DB::raw('CAST(member_code AS INTEGER)'));
+        } else {
+            $maxNumeric = static::query()
+                ->whereRaw("member_code REGEXP '^[0-9]+$'")
+                ->max(DB::raw('CAST(member_code AS UNSIGNED)'));
+        }
+
+        $next = (int) ($maxNumeric ?? 0) + 1;
+
+        while (static::where('member_code', (string) $next)->exists()) {
+            $next++;
+        }
+
+        return (string) $next;
+    }
+
+    public static function createWithSequentialCode(array $attributes): self
+    {
+        $attempts = 0;
+
+        while (true) {
+            $attempts++;
+
+            try {
+                return DB::transaction(function () use ($attributes) {
+                    if (DB::connection()->getDriverName() !== 'sqlite') {
+                        static::whereRaw("member_code REGEXP '^[0-9]+$'")->lockForUpdate()->max('id');
+                    }
+
+                    $attributes['member_code'] = static::generateMemberCode();
+
+                    return static::create($attributes);
+                });
+            } catch (UniqueConstraintViolationException $e) {
+                if ($attempts >= 5) {
+                    throw $e;
+                }
+            }
+        }
     }
 
     public function getInitialsAttribute(): string
     {
-        $words = preg_split('/\s+/', trim($this->full_name)) ?: ['M'];
-        return strtoupper(substr($words[0], 0, 1) . (isset($words[1]) ? substr($words[1], 0, 1) : ''));
+        $words = explode(' ', $this->full_name);
+
+        return strtoupper(
+            substr($words[0], 0, 1) .
+            (isset($words[1]) ? substr($words[1], 0, 1) : '')
+        );
     }
 
     public function getAgeAttribute(): ?int
@@ -162,7 +422,12 @@ class Member extends Authenticatable
 
     public function getBmiAttribute(): ?float
     {
-        if (!$this->height_cm || !$this->weight_kg || $this->height_cm <= 0 || $this->weight_kg <= 0) {
+        if (
+            !$this->height_cm ||
+            !$this->weight_kg ||
+            $this->height_cm <= 0 ||
+            $this->weight_kg <= 0
+        ) {
             return null;
         }
 
@@ -174,24 +439,32 @@ class Member extends Authenticatable
     public function getBmiCategoryAttribute(): ?array
     {
         $bmi = $this->bmi;
+
         if ($bmi === null) {
             return null;
         }
 
-        // Map BMI 14..38 onto 4%..96% along the 4-zone scale bar
+        if ($bmi < 18.5) {
+            $key = 'under';
+            $label = 'Berat badan kurang';
+        } elseif ($bmi < 25) {
+            $key = 'normal';
+            $label = 'Normal';
+        } elseif ($bmi < 30) {
+            $key = 'over';
+            $label = 'Berat badan berlebih';
+        } else {
+            $key = 'obesity';
+            $label = 'Obesitas';
+        }
+
         $percent = max(4, min(96, round((($bmi - 14) / 24) * 100, 1)));
 
-        if ($bmi < 18.5) {
-            return ['label' => 'Underweight', 'key' => 'under', 'percent' => $percent];
-        }
-        if ($bmi < 25) {
-            return ['label' => 'Normal', 'key' => 'normal', 'percent' => $percent];
-        }
-        if ($bmi < 30) {
-            return ['label' => 'Overweight', 'key' => 'over', 'percent' => $percent];
-        }
-
-        return ['label' => 'Obesity', 'key' => 'obesity', 'percent' => $percent];
+        return [
+            'key' => $key,
+            'label' => $label,
+            'percent' => $percent,
+        ];
     }
 
     public function getProfileCompletionAttribute(): array

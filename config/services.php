@@ -35,10 +35,19 @@ return [
         ],
     ],
 
-    'google_sheets' => [
+    'google' => [
+    'sheets' => [
+        'credentials' => storage_path('app/google/credentials.json'),
         'spreadsheet_id' => env('GOOGLE_SHEETS_SPREADSHEET_ID'),
-        'credentials_path' => env('GOOGLE_SHEETS_CREDENTIALS_PATH', 'storage/app/google/credentials.json'),
-        'default_range' => env('GOOGLE_SHEETS_RANGE'),
+    ],
+],
+
+    'workout_api' => [
+        'url' => env('WORKOUT_API_URL', 'http://127.0.0.1:8001'),
+    ],
+
+    'fonnte' => [
+        'token' => env('FONNTE_TOKEN'),
     ],
 
 ];

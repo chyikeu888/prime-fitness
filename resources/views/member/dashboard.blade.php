@@ -11,9 +11,21 @@
             <img src="{{ asset('images/logo.png') }}" alt="Prime Fitness">
             <span>PRIME <small>FITNESS STUDIO</small></span>
         </a>
-        <nav>
-            <a href="{{ route('member.dashboard') }}" class="active">Beranda</a>
-            <a href="{{ route('member.profile') }}">Profil</a>
+       <nav>
+            <a href="{{ route('member.dashboard') }}"
+            class="{{ request()->routeIs('member.dashboard') ? 'active' : '' }}">
+                Beranda
+            </a>
+
+            <a href="{{ route('member.payments') }}"
+            class="{{ request()->routeIs('member.payments*') ? 'active' : '' }}">
+                Pembayaran
+            </a>
+
+            <a href="{{ route('member.profile') }}"
+            class="{{ request()->routeIs('member.profile') ? 'active' : '' }}">
+                Profil
+            </a>
         </nav>
         <div class="member-account">
             <a href="{{ route('member.profile') }}" class="member-account-link" title="Lihat Profil Member">
@@ -31,8 +43,9 @@
     </header>
 
     <div class="member-mobile-nav container">
-        <a href="{{ route('member.dashboard') }}" class="active">Beranda</a>
-        <a href="{{ route('member.profile') }}">Profil</a>
+        <a href="{{ route('member.dashboard') }}" class="{{ request()->routeIs('member.dashboard') ? 'active' : '' }}">Beranda</a>
+        <a href="{{ route('member.payments') }}" class="{{ request()->routeIs('member.payments*') ? 'active' : '' }}">Pembayaran</a>
+        <a href="{{ route('member.profile') }}" class="{{ request()->routeIs('member.profile') ? 'active' : '' }}">Profil</a>
     </div>
 
     {{-- Main Content --}}
@@ -156,9 +169,9 @@
                         {{ $member->payment_status === 'paid' ? '✓ Lunas' : '⚠ Belum Bayar' }}
                     </span>
                 </div>
-                <button class="angle-btn" onclick="alert('Hubungi admin untuk perpanjangan membership.')">
+                <a href="{{ route('member.payments') }}" class="angle-btn" style="text-decoration:none;display:inline-flex;">
                     <span>Perpanjang Membership</span>
-                </button>
+                </a>
             </div>
         </div>
 
@@ -185,7 +198,235 @@
             </article>
         </div>
 
+        {{-- Section Rekomendasi Workout --}}
+        <section id="rekomendasi-workout" class="workout-section">
+            <div class="workout-hero">
+                <div class="workout-badge">
+                    <i></i>
+                    <span>Rekomendasi Personal</span>
+                </div>
+                <h1>REKOMENDASI <span>WORKOUT</span></h1>
+                <p>Latihan yang cocok dengan preferensi dan level kamu.</p>
+            </div>
+
+            {{-- Panel Filter: Sesuaikan Latihanmu --}}
+            <div class="workout-filter-panel">
+                <div class="workout-filter-title">SESUAIKAN LATIHANMU</div>
+                <form method="GET" action="{{ route('member.dashboard') }}#rekomendasi-workout" class="workout-filter-form">
+                    <div class="workout-filter-fields">
+                        <div class="workout-field">
+                            <label for="filterMuscle">TARGET OTOT</label>
+                            <div class="workout-select-wrap">
+                                <select id="filterMuscle" name="muscle">
+                                    @foreach([
+                                        'Chest'       => 'Dada (Chest)',
+                                        'Upper Body'  => 'Tubuh Atas (Upper Body)',
+                                        'Lower Body'  => 'Tubuh Bawah (Lower Body)',
+                                        'Biceps'      => 'Biceps',
+                                        'Triceps'     => 'Triceps',
+                                        'Shoulders'   => 'Bahu (Shoulders)',
+                                        'Lats'        => 'Lats (Punggung Lebar)',
+                                        'Middle Back' => 'Punggung Tengah (Middle Back)',
+                                        'Lower Back'  => 'Punggung Bawah (Lower Back)',
+                                        'Forearms'    => 'Lengan Bawah (Forearms)',
+                                        'Abdominals'  => 'Perut (Abdominals)',
+                                        'Glutes'      => 'Glutes',
+                                        'Hamstrings'  => 'Hamstrings',
+                                    ] as $val => $label)
+                                        <option value="{{ $val }}" {{ $muscle === $val ? 'selected' : '' }}>{{ $label }}</option>
+                                    @endforeach
+                                </select>
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                            </div>
+                        </div>
+
+                        <div class="workout-field">
+                            <label for="filterLevel">LEVEL</label>
+                            <div class="workout-select-wrap">
+                                <select id="filterLevel" name="level">
+                                    @foreach([
+                                        'Beginner'     => 'Pemula (Beginner)',
+                                        'Intermediate' => 'Menengah (Intermediate)',
+                                        'Expert'       => 'Lanjutan (Expert)',
+                                    ] as $val => $label)
+                                        <option value="{{ $val }}" {{ $level === $val ? 'selected' : '' }}>{{ $label }}</option>
+                                    @endforeach
+                                </select>
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                            </div>
+                        </div>
+
+                        @php
+                            $equipmentLabels = [
+                                'Dumbbell'               => 'Dumbbell',
+                                'Barbell'                => 'Barbell',
+                                'Body Only'              => 'Tanpa Alat (Body Only)',
+                                'Cable'                  => 'Cable',
+                                'Bands'                  => 'Bands',
+                                'Kettlebells'            => 'Kettlebells',
+                                'E-Z Curl Bar'           => 'E-Z Curl Bar',
+                                'Machine'                => 'Machine (Umum)',
+                                'Smith Machine'          => 'Smith Machine',
+                                'Chest Press Machine'    => 'Chest Press Machine',
+                                'Pec Deck / Fly Machine' => 'Pec Deck / Fly Machine',
+                                'Shoulder Press Machine' => 'Shoulder Press Machine',
+                                'Lat Pulldown Machine'   => 'Lat Pulldown Machine',
+                                'Row Machine'            => 'Row Machine',
+                                'Leg Press Machine'      => 'Leg Press Machine',
+                                'Hack Squat Machine'     => 'Hack Squat Machine',
+                                'Leg Extension Machine'  => 'Leg Extension Machine',
+                                'Leg Curl Machine'       => 'Leg Curl Machine',
+                                'Calf Machine'           => 'Calf Machine',
+                            ];
+                        @endphp
+                        <div class="workout-field">
+                            <label for="filterEquipment">PERALATAN</label>
+                            <div class="workout-select-wrap">
+                                <select id="filterEquipment" name="equipment">
+                                    <option value="all" {{ $equipment === 'all' ? 'selected' : '' }}>Semua Peralatan</option>
+                                    @foreach($availableEquipments as $val)
+                                        <option value="{{ $val }}" {{ $equipment === $val ? 'selected' : '' }}>{{ $equipmentLabels[$val] ?? $val }}</option>
+                                    @endforeach
+                                </select>
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                            </div>
+                        </div>
+
+                        <div class="workout-field">
+                            <label for="filterType">JENIS LATIHAN</label>
+                            <div class="workout-select-wrap">
+                                <select id="filterType" name="type">
+                                    @foreach([
+                                        'Strength'      => 'Strength',
+                                        'Cardio'        => 'Cardio',
+                                        'Stretching'    => 'Stretching',
+                                        'Plyometrics'   => 'Plyometrics',
+                                        'Powerlifting'  => 'Powerlifting',
+                                        'Weightlifting' => 'Weightlifting',
+                                        'Strongman'     => 'Strongman',
+                                    ] as $val => $label)
+                                        <option value="{{ $val }}" {{ $type === $val ? 'selected' : '' }}>{{ $label }}</option>
+                                    @endforeach
+                                </select>
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="workout-filter-action">
+                        <button type="submit" class="angle-btn workout-search-btn">
+                            <span>Cari Rekomendasi</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            {{-- Hasil: Latihan Untuk Kamu --}}
+            <div class="workout-results">
+                <div class="workout-results-head">
+                    <h2>LATIHAN <span>UNTUK KAMU</span></h2>
+                    <p>{{ count($workouts) }} rekomendasi berdasarkan pilihanmu.</p>
+                </div>
+
+                @if(!empty($workoutError))
+                <div style="margin-bottom:14px;padding:12px 16px;border-radius:8px;border:1px solid rgba(251,191,36,0.35);background:rgba(251,191,36,0.08);color:#fcd34d;font-size:13px;">
+                    {{ $workoutError }}
+                </div>
+                @endif
+
+                @if(count($workouts) > 0)
+                <div class="workout-list">
+                    @foreach($workouts as $workout)
+                    <article class="workout-card" data-workout-id="{{ $workout['id'] }}">
+                        <div class="workout-info">
+                            <h3>{{ $workout['name'] }}</h3>
+                            <div class="workout-meta">
+                                <span>{{ strtoupper($workout['muscle']) }}</span>
+                                <i></i>
+                                <span>{{ strtoupper($workout['level']) }}</span>
+                                <i></i>
+                                <span>{{ strtoupper($workout['equipment']) }}</span>
+                            </div>
+                        </div>
+
+                        <div class="workout-target-wrap">
+                            <label class="workout-target-pill">
+                                <input type="checkbox" class="workout-check-input">
+                                <span class="workout-check-box">
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg>
+                                </span>
+                                <span class="workout-target-text">{{ $workout['target'] }}</span>
+                            </label>
+                        </div>
+                    </article>
+                    @endforeach
+                </div>
+
+                {{-- Footer Tip --}}
+                <div class="workout-tip">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="9"/>
+                        <path d="M12 11v5"/>
+                        <circle cx="12" cy="8" r="0.7" fill="currentColor"/>
+                    </svg>
+                    <span>Centang latihan setelah selesai dilakukan.</span>
+                </div>
+                @elseif(empty($workoutError))
+                <div style="padding:20px 24px;border-radius:8px;border:1px solid var(--line);background:rgba(20,26,35,0.75);color:var(--muted);font-size:13px;">
+                    Tidak ada latihan yang cocok dengan kombinasi filter yang dipilih. Silakan ubah pilihan target otot, level, peralatan, atau jenis latihan.
+                </div>
+                @endif
+            </div>
+        </section>
+
     </div>
 </main>
 </div>
 @endsection
+
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const equipmentByBodyPart = @json($equipmentByBodyPart);
+    const equipmentLabels = @json($equipmentLabels);
+    const muscleSelect = document.getElementById('filterMuscle');
+    const equipmentSelect = document.getElementById('filterEquipment');
+
+    if (muscleSelect && equipmentSelect) {
+        muscleSelect.addEventListener('change', function () {
+            const currentVal = equipmentSelect.value;
+            const allowed = equipmentByBodyPart[this.value] || [];
+
+            equipmentSelect.innerHTML = '';
+
+            const allOpt = document.createElement('option');
+            allOpt.value = 'all';
+            allOpt.textContent = 'Semua Peralatan';
+            equipmentSelect.appendChild(allOpt);
+
+            allowed.forEach(function (item) {
+                const opt = document.createElement('option');
+                opt.value = item;
+                opt.textContent = equipmentLabels[item] || item;
+                equipmentSelect.appendChild(opt);
+            });
+
+            if (currentVal !== 'all' && allowed.includes(currentVal)) {
+                equipmentSelect.value = currentVal;
+            } else {
+                equipmentSelect.value = 'all';
+            }
+        });
+    }
+
+    document.querySelectorAll('.workout-check-input').forEach(function (checkbox) {
+        checkbox.addEventListener('change', function () {
+            const card = this.closest('.workout-card');
+            if (card) {
+                card.classList.toggle('is-completed', this.checked);
+            }
+        });
+    });
+});
+</script>
+@endpush
