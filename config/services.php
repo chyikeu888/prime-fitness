@@ -42,7 +42,7 @@ return [
         ],
         'gmail' => [
             'oauth_client' => storage_path('app/google/gmail-oauth-client.json'),
-            'redirect_uri' => env('GOOGLE_GMAIL_REDIRECT_URI', 'http://127.0.0.1:8000/google/oauth/callback'),
+            'redirect_uri' => env('GOOGLE_GMAIL_REDIRECT_URI', 'http://127.0.0.1:8002/google/oauth/callback'),
             'sender_email' => env('GOOGLE_GMAIL_SENDER', 'primefitnessstudio2@gmail.com'),
         ],
     ],
@@ -53,6 +53,12 @@ return [
 
     'fonnte' => [
         'token' => env('FONNTE_TOKEN'),
+    ],
+
+    // ai-service (Prima dan menu Chat admin). key = ADMIN_API_KEY di .env ai-service.
+    'ai' => [
+        'url' => env('AI_SERVICE_URL', 'http://127.0.0.1:8000'),
+        'key' => env('AI_SERVICE_KEY'),
     ],
 
 ];

@@ -11,6 +11,8 @@ use App\Http\Controllers\Admin\MemberAnalyticsController;
 use App\Http\Controllers\Admin\MemberManageController;
 use App\Http\Controllers\Admin\PaymentController;
 use App\Http\Controllers\Admin\CheckInController;
+use App\Http\Controllers\Admin\ChatController;
+use App\Http\Controllers\PrimaController;
 use App\Http\Controllers\Admin\MembershipPlanController;
 use App\Http\Middleware\AdminAuthenticate;
 use App\Http\Middleware\MemberAuthenticate;
@@ -19,6 +21,16 @@ use App\Http\Controllers\GoogleSheetsController;
 
 // ─── Public ──────────────────────────────────────────────────────────────────
 Route::get('/', [HomeController::class, 'index'])->name('home');
+
+// Prima (chatbot) untuk pengunjung umum (guest) di halaman publik, tanpa middleware login member
+Route::prefix('prima-guest')->name('guest.prima.')->middleware('throttle:60,1')->controller(PrimaController::class)->group(function () {
+    Route::post('/buka', 'guestBuka')->name('buka');
+    Route::post('/chat', 'guestChat')->name('chat');
+    Route::post('/menu', 'guestMenu')->name('menu');
+    Route::post('/kembali', 'guestKembali')->name('kembali');
+    Route::get('/riwayat', 'guestRiwayat')->name('riwayat');
+    Route::get('/pesan-baru', 'guestPesanBaru')->name('pesan-baru');
+});
 
 // ─── Unified Auth (Satu Halaman Login untuk Admin & Member) ──────────────────
 Route::get('/login',  [UnifiedLoginController::class, 'showForm'])->name('login');
@@ -51,6 +63,16 @@ Route::middleware(MemberAuthenticate::class)->group(function () {
     // Profile Member
     Route::get('/profile', [MemberController::class, 'profile'])->name('member.profile');
     Route::put('/profile', [MemberController::class, 'updateProfile'])->name('member.profile.update');
+
+    // Prima (chatbot) di dashboard member: fetch JSON, diteruskan ke ai-service
+    Route::prefix('prima')->name('member.prima.')->controller(PrimaController::class)->group(function () {
+        Route::post('/buka', 'buka')->name('buka');
+        Route::post('/chat', 'chat')->name('chat');
+        Route::post('/menu', 'menu')->name('menu');
+        Route::post('/kembali', 'kembali')->name('kembali');
+        Route::get('/riwayat', 'riwayat')->name('riwayat');
+        Route::get('/pesan-baru', 'pesanBaru')->name('pesan-baru');
+    });
 });
 
 // ─── Admin Area (Protected) ──────────────────────────────────────────────────
@@ -84,6 +106,29 @@ Route::prefix('admin')->name('admin.')->group(function () {
         // Check-ins
         Route::get('/check-ins',  [CheckInController::class, 'index'])->name('checkins.index');
         Route::post('/check-ins', [CheckInController::class, 'store'])->name('checkins.store');
+
+        // Chat (Prima): halaman dan aksi kecil lewat fetch JSON, diteruskan ke ai-service
+        Route::prefix('chat')->name('chat.')->controller(ChatController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/percakapan', 'percakapan')->name('percakapan');
+            Route::get('/riwayat', 'riwayat')->name('riwayat');
+            Route::post('/percakapan/{tiket}/balas', 'balas')->whereNumber('tiket')->name('balas');
+            Route::post('/percakapan/{tiket}/selesai', 'selesai')->whereNumber('tiket')->name('selesai');
+            Route::get('/saran/{tiket}', 'saran')->whereNumber('tiket')->name('saran');
+            Route::get('/template', 'template')->name('template');
+            Route::post('/template', 'simpanTemplate')->name('template.store');
+            Route::put('/template/{id}', 'ubahTemplate')->whereNumber('id')->name('template.update');
+            Route::delete('/template/{id}', 'hapusTemplate')->whereNumber('id')->name('template.destroy');
+            Route::get('/orang', 'orang')->name('orang');
+            Route::get('/peluang', 'peluang')->name('peluang');
+            Route::post('/peluang/kirim', 'kirimPeluang')->name('peluang.kirim');
+            Route::post('/peluang/lewati', 'lewatiPeluang')->name('peluang.lewati');
+            Route::get('/ringkasan', 'ringkasan')->name('ringkasan');
+            Route::post('/ajari', 'ajari')->name('ajari');
+            Route::post('/abaikan', 'abaikan')->name('abaikan');
+            Route::get('/riwayat-chat', 'riwayatChat')->name('riwayat-chat');
+            Route::post('/kirim', 'kirim')->name('kirim');
+        });
 
         // Plans
         Route::get('/plans',           [MembershipPlanController::class, 'index'])->name('plans.index');

@@ -1627,13 +1627,15 @@ class PrimeFitnessTest extends TestCase
             'payment_status' => 'unpaid',
         ]);
 
-        // 1. Halaman pembayaran menampilkan opsi Tunai, QRIS, area QRIS kosong, dan TIDAK ada Choose File di halaman member
+        // 1. Halaman pembayaran menampilkan opsi Tunai, QRIS dengan gambar & tombol download, dan TIDAK ada Choose File di halaman member
         $page = $this->actingAs($member, 'member')->get('/pembayaran');
         $page->assertOk();
         $page->assertSee('PROSES');
         $page->assertSee('PEMBAYARAN');
         $page->assertSeeInOrder(['Tunai', 'QRIS']);
-        $page->assertSee('id="qrisEmptySlot"', false);
+        $page->assertSee('id="qrisImageBox"', false);
+        $page->assertSee('images/qris-prime-fitness.jpg', false);
+        $page->assertSee('Download QR Code');
         $page->assertDontSee('type="file"', false);
 
         // 2. Member membuat tagihan pembayaran QRIS -> tersimpan ke tabel payments
@@ -2536,7 +2538,7 @@ class PrimeFitnessTest extends TestCase
             'password' => Hash::make('admin1234'),
         ]);
 
-        $this->assertSame('http://127.0.0.1:8000/google/oauth/callback', config('services.google.gmail.redirect_uri'));
+        $this->assertSame('http://127.0.0.1:8002/google/oauth/callback', config('services.google.gmail.redirect_uri'));
         $this->assertSame('primefitnessstudio2@gmail.com', config('services.google.gmail.sender_email'));
 
         $connectRes = $this->actingAs($admin, 'admin')->get('/google/oauth/connect');
@@ -2544,7 +2546,7 @@ class PrimeFitnessTest extends TestCase
         $authUrl = $connectRes->headers->get('Location');
         $this->assertStringContainsString('accounts.google.com', $authUrl);
         $this->assertStringContainsString('gmail.send', $authUrl);
-        $this->assertStringContainsString(urlencode('http://127.0.0.1:8000/google/oauth/callback'), $authUrl);
+        $this->assertStringContainsString(urlencode('http://127.0.0.1:8002/google/oauth/callback'), $authUrl);
 
         // 3. Invalid OAuth state is rejected
         $this->actingAs($admin, 'admin')
@@ -2594,5 +2596,71 @@ class PrimeFitnessTest extends TestCase
             ->assertRedirect('/admin/dashboard')
             ->assertSessionHas('success');
         $this->assertFalse(app(\App\Services\GmailApiService::class)->isConnected());
+    }
+
+    public function test_member_activation_matches_leading_zero_phone_numeric_code_and_auto_syncs_from_sheets(): void
+    {
+        $sent = [];
+        $this->mock(\App\Services\GmailApiService::class, function ($mock) use (&$sent) {
+            $mock->shouldReceive('sendOtpEmail')
+                ->twice()
+                ->andReturnUsing(function ($member, $toEmail, $otp) use (&$sent) {
+                    $sent[] = ['member_code' => $member->member_code, 'email' => $toEmail, 'otp' => $otp];
+                });
+        });
+
+        // Case 1: Member not yet in MySQL, exists in Google Sheets with numeric phone (no leading 0)
+        $sheetsMock = \Mockery::mock(\App\Services\GoogleSheetsService::class)->makePartial();
+        $sheetsMock->shouldReceive('getMembers')
+            ->once()
+            ->andReturn([
+                'spreadsheet' => 'DAFTAR_MEMBER_PRIME_FITNESS',
+                'sheet' => 'DAFTAR',
+                'members' => [[
+                    'sheet_row' => 4,
+                    'nama' => 'Member Sheets Belum Sync',
+                    'no_member' => '45',
+                    'tanggal_aktif' => today()->addDays(20)->format('d/m/Y'),
+                    'keterangan' => 'Aktif',
+                    'masa_aktif' => '20',
+                    'no_telephone' => '81234567890',
+                ]],
+            ]);
+        $this->app->instance(\App\Services\GoogleSheetsService::class, $sheetsMock);
+
+        // User enters numeric member code with leading zero (0045) and phone with leading zero (081234567890)
+        $this->post('/aktivasi/kirim-otp', [
+            'member_code' => '0045',
+            'phone' => '081234567890',
+            'email' => 'member45@gmail.com',
+        ])->assertRedirect('/aktivasi')
+          ->assertSessionHas('success');
+
+        $syncedMember = Member::where('member_code', '45')->firstOrFail();
+        $this->assertSame('active', $syncedMember->status);
+        $this->assertSame('member45@gmail.com', $sent[0]['email']);
+
+        // Case 2: Phone stored with +62 0... or trailing .0 matches user input with leading 0
+        $plan = MembershipPlan::first();
+        Member::create([
+            'member_code' => '0099',
+            'full_name' => 'Member Numeric 0099',
+            'email' => null,
+            'phone' => '+62 0813-2222-3333',
+            'password' => Hash::make('temp-pass-99'),
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'status' => 'active',
+            'payment_status' => 'paid',
+        ]);
+
+        $this->post('/aktivasi/kirim-otp', [
+            'member_code' => '99',
+            'phone' => '081322223333',
+            'email' => 'member99@gmail.com',
+        ])->assertRedirect('/aktivasi')
+          ->assertSessionHas('success');
+
+        $this->assertSame('member99@gmail.com', $sent[1]['email']);
     }
 }

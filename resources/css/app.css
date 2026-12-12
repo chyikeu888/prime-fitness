@@ -4137,6 +4137,60 @@ footer {
   margin-bottom: 14px;
 }
 
+.qris-image-box {
+  width: 100%;
+  padding: 14px;
+  background: #ffffff;
+  border: 1px solid rgba(41, 194, 236, 0.35);
+  border-radius: 8px;
+  margin-bottom: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.qris-image-box img {
+  display: block;
+  width: 100%;
+  max-width: 300px;
+  height: auto;
+  object-fit: contain;
+}
+
+.qris-download-btn {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 16px;
+  margin-bottom: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: rgba(41, 194, 236, 0.08);
+  border: 1px solid rgba(41, 194, 236, 0.5);
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  text-decoration: none;
+  box-shadow: 0 0 18px rgba(41, 194, 236, 0.14);
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.qris-download-btn svg {
+  color: var(--cyan);
+  flex-shrink: 0;
+}
+
+.qris-download-btn:hover {
+  background: rgba(41, 194, 236, 0.18);
+  border-color: var(--cyan);
+  color: #ffffff;
+  box-shadow: 0 0 24px rgba(41, 194, 236, 0.28);
+}
+
 .payment-qris-caption {
   color: var(--muted);
   font-size: 11px;

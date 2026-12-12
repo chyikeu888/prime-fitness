@@ -319,14 +319,30 @@
                     </p>
                 </div>
 
-                {{-- Panel untuk opsi QRIS (Bagian QRIS dikosongkan sementara sampai kode QRIS tersedia) --}}
+                {{-- Panel untuk opsi QRIS --}}
                 <div id="qrisMethodPanel" style="{{ $selectedMethod === 'qris' ? '' : 'display:none;' }}">
-                    <div class="qris-empty-slot" id="qrisEmptySlot" aria-label="Area QRIS masih kosong">
-                        {{-- Tempat kode/gambar QRIS akan ditambahkan di sini nanti --}}
+                    <div class="qris-image-box" id="qrisImageBox">
+                        <img
+                            src="{{ asset('images/qris-prime-fitness.jpg') }}"
+                            alt="QRIS Prime Fitness Studio (NMID ID1025468681248)"
+                        >
                     </div>
 
+                    <a
+                        href="{{ asset('images/qris-prime-fitness.jpg') }}"
+                        download="QRIS-Prime-Fitness-Studio.jpg"
+                        class="qris-download-btn"
+                    >
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                            <polyline points="7 10 12 15 17 10"/>
+                            <line x1="12" y1="15" x2="12" y2="3"/>
+                        </svg>
+                        <span>Download QR Code</span>
+                    </a>
+
                     <p class="payment-qris-caption">
-                        Bagian QRIS ini sengaja dikosongkan sementara karena kode QRIS belum tersedia. Setelah membayar lewat m-banking, klik <strong>Pembayaran Selesai</strong> dan tunjukkan bukti ke Admin untuk difoto &amp; diverifikasi.
+                        Scan kode QRIS di atas melalui aplikasi m-banking atau e-wallet Anda sesuai nominal paket. Setelah membayar, klik <strong>Pembayaran Selesai</strong> dan tunjukkan bukti ke Admin untuk difoto &amp; diverifikasi.
                     </p>
                 </div>
             </article>

@@ -7,6 +7,7 @@ use App\Models\Admin;
 use App\Models\Member;
 use App\Models\MemberActivationOtp;
 use App\Services\GmailApiService;
+use App\Services\GoogleSheetsService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -76,8 +77,14 @@ class MemberActivationController extends Controller
         $inputPhone = $this->normalizePhone($validated['phone']);
         $email = strtolower(trim($validated['email']));
 
-        $member = Member::where('member_code', $memberCode)->first();
+        $member = $this->findMemberForActivation($memberCode);
         $dbPhone = $member ? $this->normalizePhone((string) $member->phone) : '';
+
+        if (!$member || $dbPhone === '' || $inputPhone === '' || !hash_equals($dbPhone, $inputPhone)) {
+            $this->syncSheetsSafely();
+            $member = $this->findMemberForActivation($memberCode);
+            $dbPhone = $member ? $this->normalizePhone((string) $member->phone) : '';
+        }
 
         if (!$member || $dbPhone === '' || $inputPhone === '' || !hash_equals($dbPhone, $inputPhone)) {
             return back()
@@ -365,14 +372,48 @@ class MemberActivationController extends Controller
             || Admin::whereRaw('LOWER(email) = ?', [$email])->exists();
     }
 
+    protected function findMemberForActivation(string $memberCode): ?Member
+    {
+        $member = Member::where('member_code', $memberCode)->first();
+        if ($member) {
+            return $member;
+        }
+
+        if (ctype_digit($memberCode)) {
+            $stripped = ltrim($memberCode, '0');
+            if ($stripped !== '') {
+                return Member::where('member_code', $stripped)->first()
+                    ?? Member::where('member_code', 'like', '%' . $stripped)
+                        ->get()
+                        ->first(fn (Member $m) => ctype_digit((string) $m->member_code) && ltrim((string) $m->member_code, '0') === $stripped);
+            }
+        }
+
+        return null;
+    }
+
+    protected function syncSheetsSafely(): void
+    {
+        try {
+            app(GoogleSheetsService::class)->syncFromSheets();
+        } catch (\Throwable $e) {
+            Log::warning('Sinkronisasi Google Sheets saat aktivasi member gagal.', [
+                'reason' => 'sheets_unavailable',
+            ]);
+        }
+    }
+
     protected function normalizePhone(string $phone): string
     {
-        $digits = preg_replace('/[^0-9]/', '', trim($phone));
+        $cleaned = preg_replace('/\.0+$/', '', trim($phone)) ?? trim($phone);
+        $digits = preg_replace('/[^0-9]/', '', $cleaned) ?? '';
         if ($digits === '') {
             return '';
         }
 
-        if (str_starts_with($digits, '62')) {
+        if (str_starts_with($digits, '620')) {
+            $digits = '0' . substr($digits, 3);
+        } elseif (str_starts_with($digits, '62')) {
             $digits = '0' . substr($digits, 2);
         } elseif (!str_starts_with($digits, '0') && strlen($digits) >= 8) {
             $digits = '0' . $digits;
