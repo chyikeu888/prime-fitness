@@ -14,6 +14,8 @@ class Member extends Authenticatable
 {
     use Notifiable;
 
+    public const REGISTRATION_FEE = 25000;
+
     protected $table = 'members';
 
     protected $fillable = [
@@ -29,6 +31,8 @@ class Member extends Authenticatable
         'end_date',
         'status',
         'payment_status',
+        'requires_registration_fee',
+        'registration_fee_paid_at',
         'last_reminder_at',
         'notes',
         'birth_date',
@@ -38,6 +42,7 @@ class Member extends Authenticatable
         'weight_kg',
         'fitness_level',
         'fitness_goal',
+        'archived_at',
     ];
 
     protected $hidden = [
@@ -53,10 +58,17 @@ class Member extends Authenticatable
         'height_cm' => 'float',
         'weight_kg' => 'float',
         'password' => 'hashed',
+        'requires_registration_fee' => 'boolean',
+        'registration_fee_paid_at' => 'datetime',
+        'archived_at' => 'datetime',
     ];
 
     protected static function booted(): void
     {
+        static::addGlobalScope('not_archived', function ($builder) {
+            $builder->whereNull($builder->getModel()->qualifyColumn('archived_at'));
+        });
+
         static::creating(function (Member $member) {
             if (empty($member->qr_token)) {
                 $member->qr_token = static::generateQrToken();
@@ -64,11 +76,55 @@ class Member extends Authenticatable
         });
     }
 
+    public function scopeWithArchived($query)
+    {
+        return $query->withoutGlobalScope('not_archived');
+    }
+
+    public function scopeOnlyArchived($query)
+    {
+        return $query->withoutGlobalScope('not_archived')->whereNotNull($this->qualifyColumn('archived_at'));
+    }
+
+    public function isArchived(): bool
+    {
+        return $this->archived_at !== null;
+    }
+
+    public function shouldPayRegistrationFee(): bool
+    {
+        return (bool) $this->requires_registration_fee && $this->registration_fee_paid_at === null;
+    }
+
+    public function getDashboardMembershipActionLabel(?Carbon $today = null): string
+    {
+        if ($this->status === 'pending') {
+            return 'MULAI MEMBERSHIP';
+        }
+
+        if ($this->end_date) {
+            $today = ($today ?? now())->copy()->startOfDay();
+            $daysDiff = $today->diffInDays($this->end_date->copy()->startOfDay(), false);
+
+            if ($daysDiff >= 0) {
+                return 'PERPANJANG MEMBERSHIP';
+            }
+
+            return abs($daysDiff) <= 30
+                ? 'PERPANJANG MEMBERSHIP'
+                : 'MULAI MEMBERSHIP';
+        }
+
+        return in_array($this->status, ['active', 'expiring'], true)
+            ? 'PERPANJANG MEMBERSHIP'
+            : 'MULAI MEMBERSHIP';
+    }
+
     public static function generateQrToken(): string
     {
         do {
             $token = bin2hex(random_bytes(20));
-        } while (static::where('qr_token', $token)->exists());
+        } while (static::withoutGlobalScope('not_archived')->where('qr_token', $token)->exists());
 
         return $token;
     }
@@ -262,9 +318,9 @@ class Member extends Authenticatable
             return;
         }
 
-        $days = $this->days_remaining;
+        $days = now()->startOfDay()->diffInDays($this->end_date->copy()->startOfDay(), false);
 
-        if ($days <= 0) {
+        if ($days < 0) {
             $this->status = 'expired';
         } elseif ($days <= 7) {
             $this->status = 'expiring';
@@ -343,18 +399,18 @@ class Member extends Authenticatable
         $driver = DB::connection()->getDriverName();
 
         if ($driver === 'sqlite') {
-            $maxNumeric = static::query()
+            $maxNumeric = static::withoutGlobalScope('not_archived')
                 ->whereRaw("member_code != '' AND member_code NOT GLOB '*[^0-9]*'")
                 ->max(DB::raw('CAST(member_code AS INTEGER)'));
         } else {
-            $maxNumeric = static::query()
+            $maxNumeric = static::withoutGlobalScope('not_archived')
                 ->whereRaw("member_code REGEXP '^[0-9]+$'")
                 ->max(DB::raw('CAST(member_code AS UNSIGNED)'));
         }
 
         $next = (int) ($maxNumeric ?? 0) + 1;
 
-        while (static::where('member_code', (string) $next)->exists()) {
+        while (static::withoutGlobalScope('not_archived')->where('member_code', (string) $next)->exists()) {
             $next++;
         }
 
@@ -371,7 +427,10 @@ class Member extends Authenticatable
             try {
                 return DB::transaction(function () use ($attributes) {
                     if (DB::connection()->getDriverName() !== 'sqlite') {
-                        static::whereRaw("member_code REGEXP '^[0-9]+$'")->lockForUpdate()->max('id');
+                        static::withoutGlobalScope('not_archived')
+                            ->whereRaw("member_code REGEXP '^[0-9]+$'")
+                            ->lockForUpdate()
+                            ->max('id');
                     }
 
                     $attributes['member_code'] = static::generateMemberCode();

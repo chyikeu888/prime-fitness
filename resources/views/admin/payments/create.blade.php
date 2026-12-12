@@ -63,10 +63,12 @@
     $selectedMemberObj = $selectedMemberId ? $members->firstWhere('id', (int) $selectedMemberId) : null;
     $selectedMemberText = $selectedMemberObj ? ($selectedMemberObj->full_name . ' (' . $selectedMemberObj->member_code . ')') : '';
     $memberOptions = $members->map(fn ($m) => [
-        'id'    => $m->id,
-        'name'  => $m->full_name,
-        'code'  => $m->member_code,
-        'label' => $m->full_name . ' (' . $m->member_code . ')',
+        'id'                    => $m->id,
+        'name'                  => $m->full_name,
+        'code'                  => $m->member_code,
+        'label'                 => $m->full_name . ' (' . $m->member_code . ')',
+        'category'              => $m->category,
+        'needs_registration_fee'=> $m->shouldPayRegistrationFee(),
     ])->values();
 @endphp
 
@@ -94,10 +96,41 @@
         </div>
         <small id="paymentMemberHint" style="display:none;color:var(--red);font-size:10px;margin-top:4px;">Pilih member dari daftar hasil ketikan terlebih dahulu.</small>
     </div>
+    <div class="form-group">
+        <label>Paket Membership (Opsional)</label>
+        <select name="plan_id" id="adminPlanSelect" class="form-control">
+            <option value="">— Tidak mengubah paket / manual —</option>
+            @foreach($plans as $plan)
+            <option
+                value="{{ $plan->id }}"
+                data-student-price="{{ $plan->student_price }}"
+                data-general-price="{{ $plan->general_price }}"
+                data-months="{{ $plan->duration_months }}"
+                {{ (int) old('plan_id', $preselectedMember?->plan_id) === (int) $plan->id ? 'selected' : '' }}
+            >
+                {{ $plan->name }} ({{ $plan->duration_months }} bulan)
+            </option>
+            @endforeach
+        </select>
+    </div>
+    <div id="adminFeeBreakdownBox" style="display:none;margin-bottom:16px;padding:12px 14px;background:var(--bg-2);border:1px solid var(--line);font-size:12px;">
+        <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
+            <span style="color:var(--muted);">Harga Paket</span>
+            <strong id="adminPackagePriceText">Rp 0</strong>
+        </div>
+        <div id="adminRegFeeRow" style="display:none;justify-content:space-between;margin-bottom:6px;">
+            <span style="color:var(--muted);">Biaya Pendaftaran (Member Baru Website)</span>
+            <strong style="color:var(--cyan);">Rp 25.000</strong>
+        </div>
+        <div style="display:flex;justify-content:space-between;padding-top:6px;border-top:1px solid var(--line);">
+            <span style="color:var(--muted);">Total Nominal</span>
+            <strong id="adminTotalPriceText" style="color:var(--cyan);">Rp 0</strong>
+        </div>
+    </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
         <div class="form-group">
             <label>Nominal (Rp) *</label>
-            <input type="number" name="amount" class="form-control" value="{{ old('amount') }}" min="1" required>
+            <input type="number" name="amount" id="adminAmountInput" class="form-control" value="{{ old('amount') }}" min="1" required>
         </div>
         <div class="form-group">
             <label>Metode *</label>
@@ -144,9 +177,59 @@ document.addEventListener('DOMContentLoaded', function () {
     const searchEl = document.getElementById('paymentMemberSearch');
     const resultsEl = document.getElementById('paymentMemberResults');
     const hintEl = document.getElementById('paymentMemberHint');
+    const planSelectEl = document.getElementById('adminPlanSelect');
+    const amountInputEl = document.getElementById('adminAmountInput');
+    const feeBoxEl = document.getElementById('adminFeeBreakdownBox');
+    const pkgPriceEl = document.getElementById('adminPackagePriceText');
+    const regFeeRowEl = document.getElementById('adminRegFeeRow');
+    const totalPriceEl = document.getElementById('adminTotalPriceText');
     let selectedLabel = searchEl ? searchEl.value : '';
 
     if (!searchEl || !resultsEl || !hiddenIdEl) return;
+
+    function formatRp(num) {
+        return 'Rp ' + Number(num || 0).toLocaleString('id-ID');
+    }
+
+    function updateAdminFeeBreakdown() {
+        if (!feeBoxEl || !planSelectEl || !amountInputEl) return;
+        const selectedMember = members.find((m) => String(m.id) === String(hiddenIdEl.value));
+        const selectedOpt = planSelectEl.options[planSelectEl.selectedIndex];
+        const hasPlan = selectedOpt && selectedOpt.value !== '';
+        const needsRegFee = selectedMember ? Boolean(selectedMember.needs_registration_fee) : false;
+        const regFee = needsRegFee ? 25000 : 0;
+
+        if (!hasPlan && !needsRegFee) {
+            feeBoxEl.style.display = 'none';
+            return;
+        }
+
+        let pkgPrice = 0;
+        if (hasPlan) {
+            const isStudent = selectedMember && selectedMember.category === 'student';
+            pkgPrice = Number(isStudent ? selectedOpt.dataset.studentPrice : selectedOpt.dataset.generalPrice) || 0;
+            amountInputEl.value = pkgPrice + regFee;
+        } else {
+            pkgPrice = Math.max(0, (Number(amountInputEl.value) || 0) - regFee);
+        }
+
+        feeBoxEl.style.display = 'block';
+        if (pkgPriceEl) pkgPriceEl.textContent = formatRp(pkgPrice);
+        if (regFeeRowEl) regFeeRowEl.style.display = needsRegFee ? 'flex' : 'none';
+        if (totalPriceEl) totalPriceEl.textContent = formatRp(pkgPrice + regFee);
+    }
+
+    if (planSelectEl) {
+        planSelectEl.addEventListener('change', updateAdminFeeBreakdown);
+    }
+    if (amountInputEl) {
+        amountInputEl.addEventListener('input', function () {
+            if (!planSelectEl || planSelectEl.value === '') {
+                updateAdminFeeBreakdown();
+            }
+        });
+    }
+    updateAdminFeeBreakdown();
 
     function renderResults(query) {
         const q = query.trim().toLowerCase();
@@ -188,6 +271,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     selectedLabel = m.label;
                     resultsEl.classList.remove('is-open');
                     if (hintEl) hintEl.style.display = 'none';
+                    updateAdminFeeBreakdown();
                 });
 
                 resultsEl.appendChild(btn);

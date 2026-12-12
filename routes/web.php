@@ -2,9 +2,11 @@
 
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\MemberController;
+use App\Http\Controllers\Auth\MemberActivationController;
 use App\Http\Controllers\Auth\MemberRegisterController;
 use App\Http\Controllers\Auth\UnifiedLoginController;
 use App\Http\Controllers\Admin\AdminDashboardController;
+use App\Http\Controllers\Admin\GmailOAuthController;
 use App\Http\Controllers\Admin\MemberAnalyticsController;
 use App\Http\Controllers\Admin\MemberManageController;
 use App\Http\Controllers\Admin\PaymentController;
@@ -27,9 +29,24 @@ Route::match(['get', 'post'], '/logout', [UnifiedLoginController::class, 'logout
 Route::get('/register',  [MemberRegisterController::class, 'showForm'])->name('register');
 Route::post('/register', [MemberRegisterController::class, 'register']);
 
+// Aktivasi Akun Member Lama (Data dari Google Sheets)
+Route::get('/aktivasi',                 [MemberActivationController::class, 'showForm'])->name('member.activate');
+Route::post('/aktivasi/kirim-otp',      [MemberActivationController::class, 'sendOtp'])->name('member.activate.send-otp');
+Route::post('/aktivasi/kirim-ulang',    [MemberActivationController::class, 'resendOtp'])->name('member.activate.resend-otp');
+Route::post('/aktivasi/verifikasi-otp', [MemberActivationController::class, 'verifyOtp'])->name('member.activate.verify-otp');
+Route::post('/aktivasi/buat-password',  [MemberActivationController::class, 'setPassword'])->name('member.activate.set-password');
+Route::post('/aktivasi/reset',          [MemberActivationController::class, 'reset'])->name('member.activate.reset');
+
 // ─── Member Area (Protected) ─────────────────────────────────────────────────
 Route::middleware(MemberAuthenticate::class)->group(function () {
     Route::get('/dashboard', [MemberController::class, 'dashboard'])->name('member.dashboard');
+
+    // Pembayaran Member (Tunai & QRIS)
+    Route::get('/pembayaran', [MemberController::class, 'payments'])->name('member.payments');
+    Route::post('/pembayaran', [MemberController::class, 'storePayment'])->name('member.payments.store');
+    Route::post('/pembayaran/{payment}/selesai', [MemberController::class, 'completePayment'])->name('member.payments.complete');
+    Route::get('/pembayaran/{payment}/bukti', [MemberController::class, 'paymentProof'])->name('member.payments.proof');
+    Route::post('/pembayaran/{payment}/cancel', [MemberController::class, 'cancelPayment'])->name('member.payments.cancel');
 
     // Profile Member
     Route::get('/profile', [MemberController::class, 'profile'])->name('member.profile');
@@ -55,10 +72,14 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/members/{member}/checkin', [MemberManageController::class, 'checkin'])->name('members.checkin');
 
         // Payments
-        Route::get('/payments',              [PaymentController::class, 'index'])->name('payments.index');
-        Route::get('/payments/create',       [PaymentController::class, 'create'])->name('payments.create');
-        Route::post('/payments',             [PaymentController::class, 'store'])->name('payments.store');
-        Route::delete('/payments/{payment}', [PaymentController::class, 'destroy'])->name('payments.destroy');
+        Route::get('/payments',                     [PaymentController::class, 'index'])->name('payments.index');
+        Route::get('/payments/create',              [PaymentController::class, 'create'])->name('payments.create');
+        Route::post('/payments',                    [PaymentController::class, 'store'])->name('payments.store');
+        Route::get('/payments/{payment}/bukti',     [PaymentController::class, 'proof'])->name('payments.proof');
+        Route::post('/payments/{payment}/bukti',    [PaymentController::class, 'uploadProof'])->name('payments.proof.upload');
+        Route::patch('/payments/{payment}/approve', [PaymentController::class, 'approve'])->name('payments.approve');
+        Route::patch('/payments/{payment}/cancel',  [PaymentController::class, 'cancel'])->name('payments.cancel');
+        Route::delete('/payments/{payment}',        [PaymentController::class, 'destroy'])->name('payments.destroy');
 
         // Check-ins
         Route::get('/check-ins',  [CheckInController::class, 'index'])->name('checkins.index');
@@ -73,10 +94,19 @@ Route::prefix('admin')->name('admin.')->group(function () {
         // Member Analytics
         Route::get('/analytics', [MemberAnalyticsController::class, 'index'])->name('analytics.index');
         Route::post('/analytics/send-reminder', [MemberAnalyticsController::class, 'sendReminder'])->name('analytics.send-reminder');
+
+        // Gmail API OAuth Disconnect
+        Route::post('/google/oauth/disconnect', [GmailOAuthController::class, 'disconnect'])->name('google.oauth.disconnect');
     });
 
     Route::get('/test-google-sheets', [
         GoogleSheetsController::class,
         'test',
     ]);
+});
+
+// ─── Gmail API OAuth 2.0 (Hanya Admin) ───────────────────────────────────────
+Route::middleware(AdminAuthenticate::class)->group(function () {
+    Route::get('/google/oauth/connect', [GmailOAuthController::class, 'redirect'])->name('admin.google.oauth.connect');
+    Route::get('/google/oauth/callback', [GmailOAuthController::class, 'callback'])->name('admin.google.oauth.callback');
 });

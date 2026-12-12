@@ -9,6 +9,33 @@
 </div>
 @endif
 
+{{-- Gmail API OAuth Status (OTP Aktivasi Member) --}}
+<div style="margin-bottom:20px;padding:14px 18px;border-radius:8px;border:1px solid {{ !empty($gmailConnected) ? 'rgba(34,197,94,0.35)' : 'rgba(41,194,236,0.35)' }};background:{{ !empty($gmailConnected) ? 'rgba(34,197,94,0.06)' : 'rgba(41,194,236,0.06)' }};display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;">
+    <div>
+        <div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:{{ !empty($gmailConnected) ? '#4ade80' : 'var(--cyan)' }};">
+            Gmail API OAuth 2.0 (OTP Aktivasi Member)
+        </div>
+        <div style="font-size:13px;color:var(--text);margin-top:3px;">
+            @if(!empty($gmailConnected))
+                Terhubung dengan <strong style="color:#fff;">{{ $gmailSenderEmail ?? 'primefitnessstudio2@gmail.com' }}</strong> (scope <code>gmail.send</code>).
+            @else
+                Belum terhubung. Hubungkan akun <strong style="color:#fff;">{{ $gmailSenderEmail ?? 'primefitnessstudio2@gmail.com' }}</strong> untuk mengirim OTP aktivasi member lama.
+            @endif
+        </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px;">
+        @if(!empty($gmailConnected))
+            <a href="{{ route('admin.google.oauth.connect') }}" class="btn btn-sm" style="border:1px solid var(--line);color:var(--text);">Hubungkan Ulang</a>
+            <form method="POST" action="{{ route('admin.google.oauth.disconnect') }}" style="margin:0;">
+                @csrf
+                <button type="submit" class="btn btn-sm" style="border:1px solid rgba(239,68,68,0.45);color:#f87171;background:transparent;">Putuskan</button>
+            </form>
+        @else
+            <a href="{{ route('admin.google.oauth.connect') }}" class="btn btn-cyan btn-sm">Hubungkan Gmail</a>
+        @endif
+    </div>
+</div>
+
 {{-- Stat Cards --}}
 <div class="admin-stat-grid">
     <div class="admin-stat">

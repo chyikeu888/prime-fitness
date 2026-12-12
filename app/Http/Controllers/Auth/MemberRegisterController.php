@@ -69,16 +69,17 @@ class MemberRegisterController extends Controller
 
         // Selalu buat sebagai Member saja (Admin tidak bisa daftar)
         $member = Member::createWithSequentialCode([
-            'full_name'      => $request->full_name,
-            'birth_date'     => $request->birth_date,
-            'address'        => $request->address,
-            'email'          => $request->email,
-            'phone'          => $request->phone,
-            'password'       => Hash::make($request->password),
-            'plan_id'        => $request->plan_id,
-            'category'       => in_array($request->category, ['student', 'general']) ? $request->category : 'general',
-            'status'         => 'pending',
-            'payment_status' => 'unpaid',
+            'full_name'                 => $request->full_name,
+            'birth_date'                => $request->birth_date,
+            'address'                   => $request->address,
+            'email'                     => $request->email,
+            'phone'                     => $request->phone,
+            'password'                  => Hash::make($request->password),
+            'plan_id'                   => $request->plan_id,
+            'category'                  => in_array($request->category, ['student', 'general']) ? $request->category : 'general',
+            'status'                    => 'pending',
+            'payment_status'            => 'unpaid',
+            'requires_registration_fee' => true,
         ]);
 
         try {

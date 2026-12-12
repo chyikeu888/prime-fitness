@@ -29,3 +29,5 @@ Thumbs.db
 /workout-api/.venv/
 /workout-api/__pycache__/
 /resources/css/app.css.backup
+/storage/app/google/*.json
+/storage/app/google/*token*

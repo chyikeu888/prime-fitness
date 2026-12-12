@@ -7,6 +7,7 @@ use Carbon\Carbon;
 use Google\Client;
 use Google\Service\Sheets;
 use Google\Service\Sheets\ValueRange;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
@@ -53,6 +54,10 @@ class GoogleSheetsService
         $range = "'{$escapedSheet}'!A3:F";
         $values = $service->spreadsheets_values->get($spreadsheetId, $range)->getValues() ?? [];
 
+        if (empty($values)) {
+            throw new \RuntimeException("Sheet '{$sheetName}' kosong atau header tidak ditemukan pada baris 3.");
+        }
+
         // Baris index 0 adalah header di baris 3 sheet
         $members = [];
 
@@ -92,90 +97,125 @@ class GoogleSheetsService
     }
 
     /**
-     * Sinkronisasi satu arah: Google Sheets -> Database MySQL (tanpa duplikasi).
+     * Sinkronisasi Master Data: Google Sheets -> Database MySQL.
+     * - Data baru & perubahan di Spreadsheet diterapkan ke MySQL (Spreadsheet menang saat konflik).
+     * - Member yang tidak lagi ada di Spreadsheet diarsipkan (archived_at) tanpa hapus permanen.
+     * - Password, QR token, riwayat pembayaran, dan check-in tetap aman.
      *
-     * @return array{created: int, updated: int, skipped: int, total_sheets: int}
+     * @return array{created: int, updated: int, archived: int, skipped: int, total_sheets: int}
      */
     public function syncFromSheets(string $sheetName = self::SHEET_NAME): array
     {
         $data = $this->getMembers($sheetName);
         $sheetRows = $data['members'];
 
-        $existingByCode = Member::all()->keyBy('member_code');
+        return DB::transaction(function () use ($sheetRows) {
+            $existingByCode = Member::withoutGlobalScope('not_archived')
+                ->get()
+                ->keyBy('member_code');
 
-        $created = 0;
-        $updated = 0;
-        $skipped = 0;
+            $created = 0;
+            $updated = 0;
+            $archived = 0;
+            $skipped = 0;
+            $seenCodes = [];
 
-        foreach ($sheetRows as $row) {
-            $memberCode = $row['no_member'];
-            if ($memberCode === '') {
-                $skipped++;
-                continue;
+            foreach ($sheetRows as $row) {
+                $memberCode = $row['no_member'];
+                if ($memberCode === '') {
+                    $skipped++;
+                    continue;
+                }
+
+                $seenCodes[$memberCode] = true;
+
+                $endDate = $this->parseSheetDate($row['tanggal_aktif']);
+                $status = $this->resolveStatus($row['keterangan'], $endDate);
+                $phone = $row['no_telephone'] !== '' ? $row['no_telephone'] : '-';
+                $paymentStatus = in_array($status, ['pending', 'expired'], true) ? 'unpaid' : 'paid';
+
+                /** @var Member|null $existing */
+                $existing = $existingByCode->get($memberCode);
+
+                if (!$existing) {
+                    $member = Member::create([
+                        'member_code'    => $memberCode,
+                        'full_name'      => $row['nama'],
+                        'phone'          => $phone,
+                        'password'       => Hash::make(Str::random(16)),
+                        'category'       => 'general',
+                        'start_date'     => $endDate ? $endDate->copy()->subMonth()->toDateString() : null,
+                        'end_date'       => $endDate?->toDateString(),
+                        'status'         => $status,
+                        'payment_status' => $paymentStatus,
+                        'archived_at'    => null,
+                    ]);
+                    $existingByCode->put($memberCode, $member);
+                    $created++;
+                    continue;
+                }
+
+                $dirty = false;
+
+                if ($existing->archived_at !== null) {
+                    $existing->archived_at = null;
+                    $dirty = true;
+                }
+
+                if ($existing->full_name !== $row['nama']) {
+                    $existing->full_name = $row['nama'];
+                    $dirty = true;
+                }
+
+                if ($existing->phone !== $phone) {
+                    $existing->phone = $phone;
+                    $dirty = true;
+                }
+
+                $newEndDateStr = $endDate?->toDateString();
+                $oldEndDateStr = $existing->end_date?->toDateString();
+                if ($newEndDateStr !== $oldEndDateStr) {
+                    $existing->end_date = $newEndDateStr;
+                    if ($newEndDateStr !== null && !$existing->start_date) {
+                        $existing->start_date = $endDate->copy()->subMonth()->toDateString();
+                    }
+                    $dirty = true;
+                }
+
+                if ($existing->status !== $status) {
+                    $existing->status = $status;
+                    $dirty = true;
+                }
+
+                if ($existing->payment_status !== $paymentStatus) {
+                    $existing->payment_status = $paymentStatus;
+                    $dirty = true;
+                }
+
+                if ($dirty) {
+                    $existing->saveQuietly();
+                    $updated++;
+                } else {
+                    $skipped++;
+                }
             }
 
-            $endDate = $this->parseSheetDate($row['tanggal_aktif']);
-            $status = $this->resolveStatus($row['keterangan'], $endDate);
-            $phone = $row['no_telephone'] !== '' ? $row['no_telephone'] : '-';
-
-            /** @var Member|null $existing */
-            $existing = $existingByCode->get($memberCode);
-
-            if (!$existing) {
-                $member = Member::create([
-                    'member_code'    => $memberCode,
-                    'full_name'      => $row['nama'],
-                    'phone'          => $phone,
-                    'password'       => Hash::make(Str::random(16)),
-                    'category'       => 'general',
-                    'start_date'     => $endDate ? $endDate->copy()->subMonth()->toDateString() : null,
-                    'end_date'       => $endDate?->toDateString(),
-                    'status'         => $status,
-                    'payment_status' => $status === 'pending' || $status === 'expired' ? 'unpaid' : 'paid',
-                ]);
-                $existingByCode->put($memberCode, $member);
-                $created++;
-                continue;
+            foreach ($existingByCode as $code => $member) {
+                if (!isset($seenCodes[$code]) && $member->archived_at === null) {
+                    $member->archived_at = now();
+                    $member->saveQuietly();
+                    $archived++;
+                }
             }
 
-            $dirty = false;
-
-            if ($existing->full_name !== $row['nama']) {
-                $existing->full_name = $row['nama'];
-                $dirty = true;
-            }
-
-            if ($row['no_telephone'] !== '' && $existing->phone !== $row['no_telephone']) {
-                $existing->phone = $row['no_telephone'];
-                $dirty = true;
-            }
-
-            $newEndDateStr = $endDate?->toDateString();
-            $oldEndDateStr = $existing->end_date?->toDateString();
-            if ($newEndDateStr !== null && $newEndDateStr !== $oldEndDateStr) {
-                $existing->end_date = $newEndDateStr;
-                $dirty = true;
-            }
-
-            if ($existing->status !== $status) {
-                $existing->status = $status;
-                $dirty = true;
-            }
-
-            if ($dirty) {
-                $existing->saveQuietly();
-                $updated++;
-            } else {
-                $skipped++;
-            }
-        }
-
-        return [
-            'created'      => $created,
-            'updated'      => $updated,
-            'skipped'      => $skipped,
-            'total_sheets' => count($sheetRows),
-        ];
+            return [
+                'created'      => $created,
+                'updated'      => $updated,
+                'archived'     => $archived,
+                'skipped'      => $skipped,
+                'total_sheets' => count($sheetRows),
+            ];
+        });
     }
 
     /**
@@ -286,7 +326,7 @@ class GoogleSheetsService
 
         if ($endDate !== null) {
             $days = now()->startOfDay()->diffInDays($endDate->copy()->startOfDay(), false);
-            if ($days <= 0) {
+            if ($days < 0) {
                 return 'expired';
             }
             if ($days <= 7) {

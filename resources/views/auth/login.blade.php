@@ -37,6 +37,13 @@
                 <p>Gunakan email dan kata sandi akun kamu.</p>
             </div>
 
+            @if(session('success'))
+            <p class="form-message" style="color:var(--cyan);margin-top:16px;">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg>
+                {{ session('success') }}
+            </p>
+            @endif
+
             @if(session('error'))
             <p class="form-message" style="color:var(--red);margin-top:16px;">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4m0 4h.01"/></svg>
@@ -86,6 +93,10 @@
             <p class="login-help">
                 Belum punya akun?
                 <a href="{{ route('register') }}" style="color:var(--cyan);font-weight:700;text-decoration:none;">Daftar di sini</a>
+            </p>
+            <p class="login-help" style="margin-top:8px;">
+                Member lama dari gym?
+                <a href="{{ route('member.activate') }}" style="color:var(--cyan);font-weight:700;text-decoration:none;">Aktivasi akun di sini</a>
             </p>
         </div>
     </div>

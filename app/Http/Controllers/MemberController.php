@@ -2,9 +2,16 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Member;
+use App\Models\MembershipPlan;
+use App\Models\Payment;
+use App\Services\GoogleSheetsService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class MemberController extends Controller
@@ -12,6 +19,17 @@ class MemberController extends Controller
     public function dashboard(Request $request)
     {
         $member = Auth::guard('member')->user();
+
+        if (!Cache::has('google_sheets_members_synced_recently')) {
+            try {
+                app(GoogleSheetsService::class)->syncFromSheets();
+                Cache::put('google_sheets_members_synced_recently', true, now()->addSeconds(30));
+                $member = $member->fresh() ?? $member;
+            } catch (\Throwable $e) {
+                Log::warning('Sinkronisasi Google Sheets pada Dashboard Member gagal: ' . $e->getMessage());
+            }
+        }
+
         $member->load('plan');
         $member->updateMembershipStatus();
 
@@ -88,8 +106,11 @@ class MemberController extends Controller
             $workoutError = 'Server rekomendasi Python belum aktif. Jalankan server API terlebih dahulu untuk melihat rekomendasi latihan.';
         }
 
+        $membershipActionLabel = $member->getDashboardMembershipActionLabel();
+
         return view('member.dashboard', compact(
             'member',
+            'membershipActionLabel',
             'workouts',
             'muscle',
             'level',
@@ -129,6 +150,172 @@ class MemberController extends Controller
             'Shoulders' => ['Bands', 'Barbell', 'Body Only', 'Cable', 'Dumbbell', 'E-Z Curl Bar', 'Kettlebells', 'Machine', 'Smith Machine', 'Leg Press Machine', 'Shoulder Press Machine', 'Pec Deck / Fly Machine'],
             'Abdominals' => ['Bands', 'Barbell', 'Body Only', 'Cable', 'Dumbbell', 'Kettlebells', 'Machine', 'Smith Machine'],
         ];
+    }
+
+    public function payments(Request $request)
+    {
+        $member = Auth::guard('member')->user();
+        $member->load('plan');
+        $member->updateMembershipStatus();
+
+        $plans = MembershipPlan::active()->orderBy('duration_months')->get();
+        $payments = $member->payments()
+            ->with('plan')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->get();
+
+        $pendingPayment = $payments->firstWhere('status', 'pending');
+
+        $requestedPlanId = (int) $request->query('plan', 0);
+        $selectedPlan = ($requestedPlanId > 0 ? $plans->firstWhere('id', $requestedPlanId) : null)
+            ?? ($pendingPayment?->plan_id ? $plans->firstWhere('id', $pendingPayment->plan_id) : null)
+            ?? ($member->plan_id ? $plans->firstWhere('id', $member->plan_id) : null)
+            ?? $plans->first();
+
+        $periodStart = ($member->end_date && $member->end_date->isFuture())
+            ? $member->end_date->copy()->startOfDay()
+            : today();
+
+        $registrationFee = $member->shouldPayRegistrationFee() ? Member::REGISTRATION_FEE : 0;
+
+        return view('member.payments', compact(
+            'member',
+            'plans',
+            'payments',
+            'pendingPayment',
+            'selectedPlan',
+            'periodStart',
+            'registrationFee'
+        ));
+    }
+
+    public function storePayment(Request $request)
+    {
+        $member = Auth::guard('member')->user();
+
+        if ($member->payments()->where('status', 'pending')->exists()) {
+            return redirect()->route('member.payments')
+                ->with('error', 'Anda masih memiliki tagihan yang menunggu pembayaran. Silakan selesaikan atau batalkan tagihan tersebut terlebih dahulu.');
+        }
+
+        $validated = $request->validate([
+            'plan_id' => 'required|exists:membership_plans,id',
+            'method'  => 'required|in:cash,qris',
+        ], [
+            'plan_id.required' => 'Pilih paket membership terlebih dahulu.',
+            'plan_id.exists'   => 'Paket membership tidak ditemukan.',
+            'method.required'  => 'Pilih metode pembayaran terlebih dahulu.',
+            'method.in'        => 'Metode pembayaran harus Tunai atau QRIS.',
+        ]);
+
+        $plan = MembershipPlan::active()->findOrFail($validated['plan_id']);
+        $packageAmount = $member->category === 'student' ? $plan->student_price : $plan->general_price;
+        $registrationFee = $member->shouldPayRegistrationFee() ? Member::REGISTRATION_FEE : 0;
+        $amount = $packageAmount + $registrationFee;
+        $method = $validated['method'];
+
+        $periodStart = ($member->end_date && $member->end_date->isFuture())
+            ? $member->end_date->copy()->startOfDay()
+            : today();
+        $periodEnd = $periodStart->copy()->addMonths($plan->duration_months);
+
+        Payment::create([
+            'reference'        => Payment::generateReference(),
+            'member_id'        => $member->id,
+            'plan_id'          => $plan->id,
+            'package_amount'   => $packageAmount,
+            'registration_fee' => $registrationFee,
+            'amount'           => $amount,
+            'status'           => 'pending',
+            'method'           => $method,
+            'paid_at'          => null,
+            'period_start'     => $periodStart->toDateString(),
+            'period_end'       => $periodEnd->toDateString(),
+        ]);
+
+        $successMessage = $method === 'cash'
+            ? 'Tagihan pembayaran Tunai berhasil dibuat. Silakan bayar langsung di lokasi gym untuk dikonfirmasi admin.'
+            : 'Tagihan QRIS berhasil dibuat. Silakan lakukan pembayaran lalu klik "Pembayaran Selesai".';
+
+        return redirect()->route('member.payments')
+            ->with('success', $successMessage);
+    }
+
+    public function completePayment(Payment $payment)
+    {
+        $member = Auth::guard('member')->user();
+
+        if ((int) $payment->member_id !== (int) $member->id) {
+            abort(403);
+        }
+
+        if ($payment->status === 'cancelled') {
+            return redirect()->route('member.payments')
+                ->with('error', 'Tagihan yang sudah dibatalkan tidak dapat diselesaikan.');
+        }
+
+        if (!$payment->member_confirmed_at) {
+            $payment->update([
+                'member_confirmed_at' => now(),
+            ]);
+        }
+
+        $payment->loadMissing('plan');
+
+        if ($payment->method === 'qris') {
+            return redirect()->route('member.payments')
+                ->with('qris_fullscreen_success', $this->buildQrisSuccessPayload($payment, $member, $payment->plan));
+        }
+
+        return redirect()->route('member.payments')
+            ->with('success', 'Konfirmasi pembayaran Tunai telah dicatat. Silakan tunjukkan ke admin di kasir.');
+    }
+
+    public function paymentProof(Payment $payment)
+    {
+        $member = Auth::guard('member')->user();
+
+        if ((int) $payment->member_id !== (int) $member->id) {
+            abort(403);
+        }
+
+        if (!$payment->proof_path || !Storage::disk('public')->exists($payment->proof_path)) {
+            abort(404);
+        }
+
+        return Storage::disk('public')->response($payment->proof_path);
+    }
+
+    private function buildQrisSuccessPayload(Payment $payment, $member, $plan = null): array
+    {
+        return [
+            'reference' => $payment->reference,
+            'member'    => $member->full_name,
+            'plan'      => $plan?->name ?? ($member->plan?->name ?? 'Membership'),
+            'amount'    => 'Rp' . number_format($payment->amount, 0, ',', '.'),
+        ];
+    }
+
+    public function cancelPayment(Payment $payment)
+    {
+        $member = Auth::guard('member')->user();
+
+        if ((int) $payment->member_id !== (int) $member->id) {
+            abort(403);
+        }
+
+        if ($payment->status !== 'pending') {
+            return redirect()->route('member.payments')
+                ->with('error', 'Hanya tagihan berstatus menunggu yang dapat dibatalkan.');
+        }
+
+        $payment->update([
+            'status' => 'cancelled',
+        ]);
+
+        return redirect()->route('member.payments')
+            ->with('success', 'Tagihan pembayaran QRIS berhasil dibatalkan.');
     }
 
     public function profile()
@@ -192,6 +379,12 @@ class MemberController extends Controller
         ]);
 
         $member->update($validated);
+
+        try {
+            app(GoogleSheetsService::class)->upsertMember($member->fresh());
+        } catch (\Throwable $e) {
+            Log::warning('Gagal memperbarui profil member ke Google Sheets: ' . $e->getMessage());
+        }
 
         return redirect()->route('member.profile')
             ->with('success', 'Profil member berhasil diperbarui.');

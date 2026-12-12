@@ -36,11 +36,16 @@ return [
     ],
 
     'google' => [
-    'sheets' => [
-        'credentials' => storage_path('app/google/credentials.json'),
-        'spreadsheet_id' => env('GOOGLE_SHEETS_SPREADSHEET_ID'),
+        'sheets' => [
+            'credentials' => storage_path('app/google/credentials.json'),
+            'spreadsheet_id' => env('GOOGLE_SHEETS_SPREADSHEET_ID'),
+        ],
+        'gmail' => [
+            'oauth_client' => storage_path('app/google/gmail-oauth-client.json'),
+            'redirect_uri' => env('GOOGLE_GMAIL_REDIRECT_URI', 'http://127.0.0.1:8000/google/oauth/callback'),
+            'sender_email' => env('GOOGLE_GMAIL_SENDER', 'primefitnessstudio2@gmail.com'),
+        ],
     ],
-],
 
     'workout_api' => [
         'url' => env('WORKOUT_API_URL', 'http://127.0.0.1:8001'),

@@ -70,9 +70,10 @@ class MemberManageController extends Controller
         try {
             $result = $this->sheets->syncFromSheets();
             Cache::put('google_sheets_members_synced_recently', true, now()->addSeconds(30));
+            $archivedCount = $result['archived'] ?? 0;
 
             return redirect()->route('admin.members.index')
-                ->with('success', "Sinkronisasi Google Sheets selesai: {$result['created']} baru, {$result['updated']} diperbarui (total {$result['total_sheets']} baris).");
+                ->with('success', "Sinkronisasi Google Sheets selesai: {$result['created']} baru, {$result['updated']} diperbarui, {$archivedCount} diarsipkan (total {$result['total_sheets']} baris).");
         } catch (\Throwable $e) {
             return redirect()->route('admin.members.index')
                 ->with('error', 'Gagal menyinkronkan Google Sheets: ' . $e->getMessage());
@@ -185,9 +186,12 @@ class MemberManageController extends Controller
 
     public function destroy(Member $member)
     {
-        $member->delete();
+        $member->update([
+            'archived_at' => now(),
+        ]);
+
         return redirect()->route('admin.members.index')
-            ->with('success', 'Member berhasil dihapus.');
+            ->with('success', 'Member berhasil diarsipkan.');
     }
 
     public function checkin(Request $request, Member $member)

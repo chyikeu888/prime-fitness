@@ -11,7 +11,7 @@ class CheckInController extends Controller
 {
     public function index(Request $request)
     {
-        $query = CheckIn::with('member')->orderByDesc('checked_in_at');
+        $query = CheckIn::with('member')->whereHas('member')->orderByDesc('checked_in_at');
 
         if ($search = $request->input('search')) {
             $query->whereHas('member', fn($q) =>

@@ -1574,4 +1574,1025 @@ class PrimeFitnessTest extends TestCase
 
         $this->travelBack();
     }
+
+    public function test_member_payment_nav_is_placed_between_beranda_and_profil(): void
+    {
+        Http::fake([
+            '*/options' => Http::response([], 200),
+            '*/recommend' => Http::response(['count' => 0, 'recommendations' => []], 200),
+        ]);
+
+        $plan = MembershipPlan::first();
+        $member = Member::create([
+            'member_code' => '9301',
+            'full_name' => 'Rafi Pembayaran',
+            'email' => 'rafipay_' . uniqid() . '@example.com',
+            'phone' => '081200009301',
+            'password' => Hash::make('secret1234'),
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'status' => 'pending',
+            'payment_status' => 'unpaid',
+        ]);
+
+        foreach (['/dashboard', '/pembayaran', '/profile'] as $url) {
+            $response = $this->actingAs($member, 'member')->get($url);
+            $response->assertOk();
+            $response->assertSeeInOrder(['Beranda', 'Pembayaran', 'Profil']);
+        }
+    }
+
+    public function test_member_qris_payment_syncs_two_way_with_database_and_admin(): void
+    {
+        $this->get('/pembayaran')->assertRedirect(route('login'));
+
+        $admin = Admin::create([
+            'name' => 'Admin QRIS',
+            'email' => 'adminqris_' . uniqid() . '@example.com',
+            'password' => Hash::make('adminpass123'),
+        ]);
+
+        $plan = MembershipPlan::orderBy('duration_months')->first();
+        $secondPlan = MembershipPlan::orderByDesc('duration_months')->first();
+
+        $member = Member::create([
+            'member_code' => '9302',
+            'full_name' => 'Andi QRIS',
+            'email' => 'andiqris_' . uniqid() . '@example.com',
+            'phone' => '081200009302',
+            'password' => Hash::make('secret1234'),
+            'plan_id' => $plan->id,
+            'category' => 'student',
+            'status' => 'pending',
+            'payment_status' => 'unpaid',
+        ]);
+
+        // 1. Halaman pembayaran menampilkan opsi Tunai, QRIS, area QRIS kosong, dan TIDAK ada Choose File di halaman member
+        $page = $this->actingAs($member, 'member')->get('/pembayaran');
+        $page->assertOk();
+        $page->assertSee('PROSES');
+        $page->assertSee('PEMBAYARAN');
+        $page->assertSeeInOrder(['Tunai', 'QRIS']);
+        $page->assertSee('id="qrisEmptySlot"', false);
+        $page->assertDontSee('type="file"', false);
+
+        // 2. Member membuat tagihan pembayaran QRIS -> tersimpan ke tabel payments
+        $createRes = $this->actingAs($member, 'member')->post('/pembayaran', [
+            'plan_id' => $secondPlan->id,
+            'method'  => 'qris',
+        ]);
+        $createRes->assertRedirect('/pembayaran');
+        $createRes->assertSessionHas('success');
+
+        $pendingView = $this->actingAs($member, 'member')->get('/pembayaran');
+        $pendingView->assertOk();
+        $pendingView->assertSee('Pembayaran Selesai');
+        $pendingView->assertDontSee('id="qrisFullscreenSuccess"', false);
+        $pendingView->assertDontSee('type="file"', false);
+
+        $payment = \App\Models\Payment::where('member_id', $member->id)->first();
+        $this->assertNotNull($payment);
+        $this->assertSame('qris', $payment->method);
+        $this->assertSame('pending', $payment->status);
+        $this->assertSame($secondPlan->id, $payment->plan_id);
+        $this->assertSame($secondPlan->student_price, $payment->amount);
+
+        // 2b. Member menekan "Pembayaran Selesai" -> muncul overlay selayar penuh dengan ceklis besar
+        $completeRes = $this->actingAs($member, 'member')->post("/pembayaran/{$payment->id}/selesai");
+        $completeRes->assertRedirect('/pembayaran');
+
+        $payment->refresh();
+        $this->assertNotNull($payment->member_confirmed_at);
+
+        $expectedNominal = 'Rp' . number_format($secondPlan->student_price, 0, ',', '.');
+        $expectedMessage = "🔔 Pembayaran QRIS Baru! Member: {$member->full_name} | Paket: {$secondPlan->name} | Nominal: {$expectedNominal}. Silakan cek mutasi & verifikasi ke Admin dengan cara menunjukan bukti kepada admin.";
+
+        $fullscreenView = $this->actingAs($member, 'member')->get('/pembayaran');
+        $fullscreenView->assertOk();
+        $fullscreenView->assertSee('id="qrisFullscreenSuccess"', false);
+        $fullscreenView->assertSee('qris-fullscreen-check', false);
+        $fullscreenView->assertSee($expectedMessage);
+
+        // Tidak boleh membuat tagihan ganda selagi ada yang pending
+        $dupRes = $this->actingAs($member, 'member')->post('/pembayaran', [
+            'plan_id' => $plan->id,
+            'method'  => 'cash',
+        ]);
+        $dupRes->assertRedirect('/pembayaran');
+        $dupRes->assertSessionHas('error');
+        $this->assertSame(1, \App\Models\Payment::where('member_id', $member->id)->count());
+
+        // 3. Admin mengunggah foto bukti pembayaran -> terhubung ke riwayat pembayaran admin & member
+        \Illuminate\Support\Facades\Storage::fake('public');
+        $proofFile = \Illuminate\Http\UploadedFile::fake()->image('bukti-mbanking.png', 400, 400);
+
+        $adminUploadRes = $this->actingAs($admin, 'admin')->post("/admin/payments/{$payment->id}/bukti", [
+            'payment_proof' => $proofFile,
+        ]);
+        $adminUploadRes->assertSessionHas('success');
+
+        $payment->refresh();
+        $this->assertNotNull($payment->proof_path);
+        \Illuminate\Support\Facades\Storage::disk('public')->assertExists($payment->proof_path);
+
+        // Admin dan Member pemilik bisa melihat bukti
+        $this->actingAs($admin, 'admin')->get("/admin/payments/{$payment->id}/bukti")->assertOk();
+        $this->actingAs($member, 'member')->get("/pembayaran/{$payment->id}/bukti")->assertOk();
+
+        // Tagihan & bukti pembayaran muncul di Admin Riwayat Pembayaran (/admin/payments & /admin/members/{id})
+        $adminIndex = $this->actingAs($admin, 'admin')->get('/admin/payments');
+        $adminIndex->assertOk();
+        $adminIndex->assertSee($payment->reference);
+        $adminIndex->assertSee('Sudah dibayar member');
+        $adminIndex->assertSee('Lihat Bukti');
+        $adminIndex->assertSee('Konfirmasi Lunas');
+
+        $adminMemberShow = $this->actingAs($admin, 'admin')->get("/admin/members/{$member->id}");
+        $adminMemberShow->assertOk();
+        $adminMemberShow->assertSee($payment->reference);
+        $adminMemberShow->assertSee('Lihat Bukti');
+
+        // 4. Admin konfirmasi lunas -> update payments, members, & upsert Google Sheets
+        $this->mock(\App\Services\GoogleSheetsService::class, function ($mock) use ($member) {
+            $mock->shouldReceive('upsertMember')
+                ->once()
+                ->with(\Mockery::on(fn ($m) => (int) $m->id === (int) $member->id && $m->payment_status === 'paid'));
+        });
+
+        $approveRes = $this->actingAs($admin, 'admin')->patch("/admin/payments/{$payment->id}/approve");
+        $approveRes->assertSessionHas('success');
+
+        $payment->refresh();
+        $member->refresh();
+
+        $this->assertSame('paid', $payment->status);
+        $this->assertNotNull($payment->paid_at);
+        $this->assertSame('paid', $member->payment_status);
+        $this->assertSame($secondPlan->id, $member->plan_id);
+        $this->assertSame('active', $member->status);
+
+        // 5. Status Lunas dan riwayat pembayaran langsung tampil di web pembayaran member
+        $memberAfter = $this->actingAs($member, 'member')->get('/pembayaran');
+        $memberAfter->assertOk();
+        $memberAfter->assertSee('Status Pembayaran: Lunas');
+        $memberAfter->assertSee($payment->reference);
+        $memberAfter->assertSee('Lunas');
+
+        // 6. Member juga dapat memilih metode Tunai
+        $cashRes = $this->actingAs($member, 'member')->post('/pembayaran', [
+            'plan_id' => $plan->id,
+            'method'  => 'cash',
+        ]);
+        $cashRes->assertRedirect('/pembayaran');
+        $cashRes->assertSessionHas('success');
+
+        $cashPayment = \App\Models\Payment::where('member_id', $member->id)
+            ->where('method', 'cash')
+            ->first();
+        $this->assertNotNull($cashPayment);
+        $this->assertSame('pending', $cashPayment->status);
+    }
+
+    public function test_member_can_cancel_pending_qris_payment_only_for_themselves(): void
+    {
+        $plan = MembershipPlan::first();
+        $owner = Member::create([
+            'member_code' => '9303',
+            'full_name' => 'Pemilik Tagihan',
+            'email' => 'owner9303_' . uniqid() . '@example.com',
+            'phone' => '081200009303',
+            'password' => Hash::make('secret1234'),
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'status' => 'pending',
+            'payment_status' => 'unpaid',
+        ]);
+
+        $other = Member::create([
+            'member_code' => '9304',
+            'full_name' => 'Member Lain',
+            'email' => 'other9304_' . uniqid() . '@example.com',
+            'phone' => '081200009304',
+            'password' => Hash::make('secret1234'),
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'status' => 'pending',
+            'payment_status' => 'unpaid',
+        ]);
+
+        $payment = \App\Models\Payment::create([
+            'reference' => \App\Models\Payment::generateReference(),
+            'member_id' => $owner->id,
+            'plan_id' => $plan->id,
+            'amount' => $plan->general_price,
+            'status' => 'pending',
+            'method' => 'qris',
+            'period_start' => today(),
+            'period_end' => today()->addMonths($plan->duration_months),
+        ]);
+
+        $this->actingAs($other, 'member')
+            ->post("/pembayaran/{$payment->id}/cancel")
+            ->assertStatus(403);
+
+        $this->actingAs($owner, 'member')
+            ->post("/pembayaran/{$payment->id}/cancel")
+            ->assertRedirect('/pembayaran')
+            ->assertSessionHas('success');
+
+        $this->assertSame('cancelled', $payment->fresh()->status);
+    }
+
+    public function test_member_dashboard_membership_button_reflects_sheets_member_status(): void
+    {
+        Http::fake([
+            '*/options' => Http::response([], 200),
+            '*/recommend' => Http::response(['count' => 0, 'recommendations' => []], 200),
+        ]);
+
+        $plan = MembershipPlan::first();
+        $member = Member::create([
+            'member_code' => '9401',
+            'full_name' => 'Cek Tombol Dashboard',
+            'email' => 'btn9401_' . uniqid() . '@example.com',
+            'phone' => '081200009401',
+            'password' => Hash::make('secret1234'),
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'status' => 'pending',
+            'payment_status' => 'paid', // meski payment_status paid, status pending dari Sheets tetap MULAI MEMBERSHIP
+        ]);
+
+        // Meski ada riwayat pembayaran pending/paid, penentu tombol adalah status member hasil sinkronisasi Sheets
+        \App\Models\Payment::create([
+            'reference' => \App\Models\Payment::generateReference(),
+            'member_id' => $member->id,
+            'plan_id' => $plan->id,
+            'amount' => $plan->general_price,
+            'status' => 'pending',
+            'method' => 'qris',
+            'period_start' => today(),
+            'period_end' => today()->addMonths($plan->duration_months),
+        ]);
+
+        \Illuminate\Support\Facades\Cache::forget('google_sheets_members_synced_recently');
+        $this->partialMock(\App\Services\GoogleSheetsService::class, function ($mock) {
+            $mock->shouldReceive('getMembers')
+                ->once()
+                ->andReturn([
+                    'spreadsheet' => 'DAFTAR_MEMBER_PRIME_FITNESS',
+                    'sheet' => 'DAFTAR',
+                    'members' => [[
+                        'sheet_row' => 4,
+                        'nama' => 'Cek Tombol Dashboard',
+                        'no_member' => '9401',
+                        'tanggal_aktif' => '',
+                        'keterangan' => 'Pending',
+                        'masa_aktif' => '0',
+                        'no_telephone' => '081200009401',
+                    ]],
+                ]);
+        });
+
+        // 1. Status pending dari Google Sheets -> MULAI MEMBERSHIP
+        $res1 = $this->actingAs($member, 'member')->get('/dashboard');
+        $res1->assertOk();
+        $res1->assertSee('MULAI MEMBERSHIP');
+        $res1->assertDontSee('SELESAIKAN PEMBAYARAN');
+        $res1->assertSee(route('member.payments'), false);
+
+        // 2. Status aktif hasil sinkronisasi Google Sheets -> PERPANJANG MEMBERSHIP
+        \Illuminate\Support\Facades\Cache::forget('google_sheets_members_synced_recently');
+        $this->partialMock(\App\Services\GoogleSheetsService::class, function ($mock) {
+            $mock->shouldReceive('getMembers')
+                ->once()
+                ->andReturn([
+                    'spreadsheet' => 'DAFTAR_MEMBER_PRIME_FITNESS',
+                    'sheet' => 'DAFTAR',
+                    'members' => [[
+                        'sheet_row' => 4,
+                        'nama' => 'Cek Tombol Dashboard',
+                        'no_member' => '9401',
+                        'tanggal_aktif' => now()->addDays(20)->format('d/m/Y'),
+                        'keterangan' => 'Aktif',
+                        'masa_aktif' => '20',
+                        'no_telephone' => '081200009401',
+                    ]],
+                ]);
+        });
+
+        $res2 = $this->actingAs($member->fresh(), 'member')->get('/dashboard');
+        $res2->assertOk();
+        $res2->assertSee('PERPANJANG MEMBERSHIP');
+
+        // 3. Status expired 30 hari hasil sinkronisasi Google Sheets -> PERPANJANG MEMBERSHIP
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-11 21:00:00'));
+        \Illuminate\Support\Facades\Cache::forget('google_sheets_members_synced_recently');
+        $this->partialMock(\App\Services\GoogleSheetsService::class, function ($mock) {
+            $mock->shouldReceive('getMembers')
+                ->once()
+                ->andReturn([
+                    'spreadsheet' => 'DAFTAR_MEMBER_PRIME_FITNESS',
+                    'sheet' => 'DAFTAR',
+                    'members' => [[
+                        'sheet_row' => 4,
+                        'nama' => 'Cek Tombol Dashboard',
+                        'no_member' => '9401',
+                        'tanggal_aktif' => '11/11/2026', // tepat 30 hari sebelum 11/12/2026
+                        'keterangan' => 'Expired',
+                        'masa_aktif' => '-30',
+                        'no_telephone' => '081200009401',
+                    ]],
+                ]);
+        });
+
+        $res3 = $this->actingAs($member->fresh(), 'member')->get('/dashboard');
+        $res3->assertOk();
+        $res3->assertSee('PERPANJANG MEMBERSHIP');
+
+        // 4. Status expired 31 hari (> 30 hari) hasil sinkronisasi Google Sheets -> MULAI MEMBERSHIP
+        \Illuminate\Support\Facades\Cache::forget('google_sheets_members_synced_recently');
+        $this->partialMock(\App\Services\GoogleSheetsService::class, function ($mock) {
+            $mock->shouldReceive('getMembers')
+                ->once()
+                ->andReturn([
+                    'spreadsheet' => 'DAFTAR_MEMBER_PRIME_FITNESS',
+                    'sheet' => 'DAFTAR',
+                    'members' => [[
+                        'sheet_row' => 4,
+                        'nama' => 'Cek Tombol Dashboard',
+                        'no_member' => '9401',
+                        'tanggal_aktif' => '10/11/2026', // tepat 31 hari sebelum 11/12/2026
+                        'keterangan' => 'Expired',
+                        'masa_aktif' => '-31',
+                        'no_telephone' => '081200009401',
+                    ]],
+                ]);
+        });
+
+        $res4 = $this->actingAs($member->fresh(), 'member')->get('/dashboard');
+        $res4->assertOk();
+        $res4->assertSee('MULAI MEMBERSHIP');
+        $this->travelBack();
+    }
+
+    public function test_registration_fee_applies_once_only_to_new_website_members(): void
+    {
+        $admin = Admin::create([
+            'name' => 'Admin Reg Fee',
+            'email' => 'adminregfee_' . uniqid() . '@example.com',
+            'password' => Hash::make('adminpass123'),
+        ]);
+
+        $plan = MembershipPlan::orderBy('duration_months')->first();
+
+        $this->mock(\App\Services\GoogleSheetsService::class, function ($mock) {
+            $mock->shouldReceive('upsertMember')->zeroOrMoreTimes();
+        });
+
+        // 1. Member baru daftar lewat website -> requires_registration_fee = true
+        $email = 'regfee_' . uniqid() . '@example.com';
+        $this->post('/register', [
+            'full_name' => 'Member Baru Website',
+            'birth_date' => '2000-03-15',
+            'address' => 'Jl. Anggrek No. 5',
+            'email' => $email,
+            'phone' => '081234560001',
+            'password' => 'secret1234',
+            'password_confirmation' => 'secret1234',
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'consent' => '1',
+        ])->assertRedirect(route('member.dashboard'));
+
+        $webMember = Member::where('email', $email)->firstOrFail();
+        $this->assertTrue($webMember->requires_registration_fee);
+        $this->assertNull($webMember->registration_fee_paid_at);
+
+        // Halaman pembayaran menampilkan rincian biaya pendaftaran Rp 25.000
+        $payPage = $this->actingAs($webMember, 'member')->get('/pembayaran');
+        $payPage->assertOk();
+        $payPage->assertSee('Biaya Pendaftaran (1×)');
+        $payPage->assertSee('Rp 25.000');
+
+        // Buat tagihan pertama -> amount = harga paket + 25.000
+        $this->actingAs($webMember, 'member')->post('/pembayaran', [
+            'plan_id' => $plan->id,
+            'method'  => 'qris',
+        ])->assertRedirect('/pembayaran');
+
+        $firstPayment = \App\Models\Payment::where('member_id', $webMember->id)->firstOrFail();
+        $this->assertSame($plan->general_price, $firstPayment->package_amount);
+        $this->assertSame(25000, $firstPayment->registration_fee);
+        $this->assertSame($plan->general_price + 25000, $firstPayment->amount);
+
+        // 2. Jika pembayaran pertama dibatalkan, biaya pendaftaran TETAP dikenakan pada percobaan berikutnya
+        $this->actingAs($webMember, 'member')->post("/pembayaran/{$firstPayment->id}/cancel")
+            ->assertRedirect('/pembayaran');
+        $this->assertNull($webMember->fresh()->registration_fee_paid_at);
+
+        $this->actingAs($webMember->fresh(), 'member')->post('/pembayaran', [
+            'plan_id' => $plan->id,
+            'method'  => 'cash',
+        ])->assertRedirect('/pembayaran');
+
+        $secondPayment = \App\Models\Payment::where('member_id', $webMember->id)
+            ->where('status', 'pending')
+            ->firstOrFail();
+        $this->assertSame(25000, $secondPayment->registration_fee);
+        $this->assertSame($plan->general_price + 25000, $secondPayment->amount);
+
+        // Rincian biaya tampil di halaman admin payments
+        $adminPayRes = $this->actingAs($admin, 'admin')->get('/admin/payments');
+        $adminPayRes->assertOk();
+        $adminPayRes->assertSee('Daftar Rp 25.000');
+
+        // 3. Admin konfirmasi lunas -> registration_fee_paid_at tersimpan permanen
+        $this->actingAs($admin, 'admin')->patch("/admin/payments/{$secondPayment->id}/approve")
+            ->assertSessionHas('success');
+
+        $webMember->refresh();
+        $this->assertNotNull($webMember->registration_fee_paid_at);
+        $this->assertFalse($webMember->requires_registration_fee);
+        $this->assertFalse($webMember->shouldPayRegistrationFee());
+
+        // 4. Perpanjangan (dan bahkan saat nanti Expired > 30 hari) TIDAK dikenakan biaya pendaftaran lagi
+        $webMember->update(['status' => 'expired', 'end_date' => today()->subDays(35)]);
+        $this->actingAs($webMember->fresh(), 'member')->post('/pembayaran', [
+            'plan_id' => $plan->id,
+            'method'  => 'qris',
+        ])->assertRedirect('/pembayaran');
+
+        $renewalPayment = \App\Models\Payment::where('member_id', $webMember->id)
+            ->where('status', 'pending')
+            ->latest('id')
+            ->firstOrFail();
+        $this->assertSame(0, $renewalPayment->registration_fee);
+        $this->assertSame($plan->general_price, $renewalPayment->amount);
+
+        // 5. Member lama hasil impor Google Sheets tidak dikenakan biaya pendaftaran
+        $sheetsMock = \Mockery::mock(\App\Services\GoogleSheetsService::class)->makePartial();
+        $sheetsMock->shouldReceive('getMembers')
+            ->once()
+            ->andReturn([
+                'spreadsheet' => 'DAFTAR_MEMBER_PRIME_FITNESS',
+                'sheet' => 'DAFTAR',
+                'members' => [[
+                    'sheet_row' => 4,
+                    'nama' => 'Member Impor Sheets',
+                    'no_member' => '9501',
+                    'tanggal_aktif' => today()->subDays(10)->format('d/m/Y'),
+                    'keterangan' => 'Expired',
+                    'masa_aktif' => '-10',
+                    'no_telephone' => '081200009501',
+                ]],
+            ]);
+        $this->app->instance(\App\Services\GoogleSheetsService::class, $sheetsMock);
+        app(\App\Services\GoogleSheetsService::class)->syncFromSheets();
+
+        $importedMember = Member::where('member_code', '9501')->firstOrFail();
+        $this->assertFalse($importedMember->shouldPayRegistrationFee());
+
+        $this->actingAs($importedMember, 'member')->post('/pembayaran', [
+            'plan_id' => $plan->id,
+            'method'  => 'cash',
+        ])->assertRedirect('/pembayaran');
+
+        $importedPayment = \App\Models\Payment::where('member_id', $importedMember->id)->firstOrFail();
+        $this->assertSame(0, $importedPayment->registration_fee);
+        $this->assertSame($plan->general_price, $importedPayment->amount);
+    }
+
+    public function test_google_sheets_acts_as_master_data_archiving_missing_members_without_deleting_history(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-11 10:15:00'));
+
+        $admin = Admin::create([
+            'name' => 'Admin Master Sync',
+            'email' => 'adminmaster_' . uniqid() . '@example.com',
+            'password' => Hash::make('secret1234'),
+        ]);
+
+        $plan = MembershipPlan::first();
+
+        // Member 100: ada di DB dan ada di Sheets dengan data berbeda (konflik -> Sheets harus menang)
+        $conflictMember = Member::create([
+            'member_code' => '100',
+            'full_name' => 'Nama Lama Website',
+            'email' => 'm100_' . uniqid() . '@example.com',
+            'phone' => '0811111111',
+            'password' => Hash::make('keepMyPassword123'),
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'end_date' => '2026-11-01',
+            'status' => 'expired',
+            'payment_status' => 'unpaid',
+        ]);
+        $originalPassword100 = $conflictMember->password;
+        $originalQr100 = $conflictMember->qr_token;
+
+        // Member 102: ada di DB lengkap dengan Payment & CheckIn, tapi sudah dihapus dari Sheets -> harus diarsipkan
+        $removedMember = Member::create([
+            'member_code' => '102',
+            'full_name' => 'Member Dihapus Dari Sheets',
+            'email' => 'm102_' . uniqid() . '@example.com',
+            'phone' => '0822222222',
+            'password' => Hash::make('keepArchivedPass123'),
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'end_date' => '2026-12-25',
+            'status' => 'active',
+            'payment_status' => 'paid',
+        ]);
+        $originalPassword102 = $removedMember->password;
+        $originalQr102 = $removedMember->qr_token;
+
+        $payment102 = \App\Models\Payment::create([
+            'reference' => \App\Models\Payment::generateReference(),
+            'member_id' => $removedMember->id,
+            'plan_id' => $plan->id,
+            'amount' => $plan->general_price,
+            'status' => 'paid',
+            'method' => 'cash',
+            'paid_at' => today(),
+            'period_start' => today()->subDays(5),
+            'period_end' => today()->addDays(25),
+        ]);
+
+        $checkIn102 = \App\Models\CheckIn::create([
+            'member_id' => $removedMember->id,
+            'checked_in_at' => now(),
+            'access_status' => 'allowed',
+            'notes' => 'QR Scan',
+        ]);
+
+        // Partial mock getMembers() agar syncFromSheets() asli berjalan penuh
+        $mock = \Mockery::mock(\App\Services\GoogleSheetsService::class)->makePartial();
+        $mock->shouldReceive('getMembers')
+            ->once()
+            ->andReturn([
+                'spreadsheet' => 'DAFTAR_MEMBER_PRIME_FITNESS',
+                'sheet' => 'DAFTAR',
+                'members' => [
+                    [
+                        'sheet_row' => 4,
+                        'nama' => 'NAMA BARU SHEETS',
+                        'no_member' => '100',
+                        'tanggal_aktif' => '25/12/2026',
+                        'keterangan' => 'Aktif',
+                        'masa_aktif' => '14',
+                        'no_telephone' => '0899999999',
+                    ],
+                    [
+                        'sheet_row' => 5,
+                        'nama' => 'MEMBER BARU DARI SHEETS',
+                        'no_member' => '101',
+                        'tanggal_aktif' => '20/12/2026',
+                        'keterangan' => 'Aktif',
+                        'masa_aktif' => '9',
+                        'no_telephone' => '0877777777',
+                    ],
+                ],
+            ]);
+        $this->app->instance(\App\Services\GoogleSheetsService::class, $mock);
+
+        // Klik tombol Sinkronkan Sheets
+        $syncRes = $this->actingAs($admin, 'admin')->post('/admin/members/sync');
+        $syncRes->assertRedirect(route('admin.members.index'));
+        $syncRes->assertSessionHas('success');
+
+        // 1. Konflik dimenangkan Spreadsheet, tapi password & QR tidak berubah
+        $conflictFresh = Member::withArchived()->find($conflictMember->id);
+        $this->assertSame('NAMA BARU SHEETS', $conflictFresh->full_name);
+        $this->assertSame('0899999999', $conflictFresh->phone);
+        $this->assertSame('2026-12-25', $conflictFresh->end_date->toDateString());
+        $this->assertSame('active', $conflictFresh->status);
+        $this->assertSame('paid', $conflictFresh->payment_status);
+        $this->assertNull($conflictFresh->archived_at);
+        $this->assertSame($originalPassword100, $conflictFresh->password);
+        $this->assertSame($originalQr100, $conflictFresh->qr_token);
+
+        // 2. Data baru dari Spreadsheet masuk ke MySQL
+        $this->assertDatabaseHas('members', [
+            'member_code' => '101',
+            'full_name' => 'MEMBER BARU DARI SHEETS',
+            'archived_at' => null,
+        ]);
+
+        // 3. Member 102 diarsipkan (tidak tampil di website), namun row DB, password, QR, payment, & check-in TIDAK dihapus permanen
+        $archivedFresh = Member::withArchived()->find($removedMember->id);
+        $this->assertNotNull($archivedFresh);
+        $this->assertNotNull($archivedFresh->archived_at);
+        $this->assertSame($originalPassword102, $archivedFresh->password);
+        $this->assertSame($originalQr102, $archivedFresh->qr_token);
+        $this->assertDatabaseHas('payments', ['id' => $payment102->id]);
+        $this->assertDatabaseHas('check_ins', ['id' => $checkIn102->id]);
+
+        // Tidak muncul di query default maupun halaman website
+        $this->assertNull(Member::where('member_code', '102')->first());
+
+        $membersPage = $this->actingAs($admin, 'admin')->get('/admin/members');
+        $membersPage->assertOk();
+        $membersPage->assertSee('NAMA BARU SHEETS');
+        $membersPage->assertSee('MEMBER BARU DARI SHEETS');
+        $membersPage->assertDontSee('Member Dihapus Dari Sheets');
+
+        $analyticsPage = $this->actingAs($admin, 'admin')->get('/admin/analytics');
+        $analyticsPage->assertOk();
+        $analyticsPage->assertViewHas('totalMembers', 2);
+
+        $paymentsPage = $this->actingAs($admin, 'admin')->get('/admin/payments');
+        $paymentsPage->assertOk();
+        $paymentsPage->assertDontSee('Member Dihapus Dari Sheets');
+
+        $this->travelBack();
+    }
+
+    public function test_google_sheets_sync_aborts_without_modifying_data_when_sheets_unreachable(): void
+    {
+        $admin = Admin::create([
+            'name' => 'Admin Sync Fail',
+            'email' => 'adminsyncfail_' . uniqid() . '@example.com',
+            'password' => Hash::make('secret1234'),
+        ]);
+
+        $plan = MembershipPlan::first();
+        $existing = Member::create([
+            'member_code' => '105',
+            'full_name' => 'Member Tetap Aman',
+            'phone' => '081200000105',
+            'password' => Hash::make('secret1234'),
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'end_date' => today()->addDays(15)->toDateString(),
+            'status' => 'active',
+            'payment_status' => 'paid',
+        ]);
+
+        $this->partialMock(\App\Services\GoogleSheetsService::class, function ($mock) {
+            $mock->shouldReceive('getMembers')
+                ->once()
+                ->andThrow(new \RuntimeException('Google Sheets API down'));
+        });
+
+        $failRes = $this->actingAs($admin, 'admin')->post('/admin/members/sync');
+        $failRes->assertRedirect(route('admin.members.index'));
+        $failRes->assertSessionHas('error');
+
+        // Member tidak berubah dan tidak terarsip
+        $fresh = Member::withArchived()->find($existing->id);
+        $this->assertNull($fresh->archived_at);
+        $this->assertSame('Member Tetap Aman', $fresh->full_name);
+    }
+
+    public function test_admin_adding_member_via_website_pushes_to_google_sheets(): void
+    {
+        $admin = Admin::create([
+            'name' => 'Admin Add Push',
+            'email' => 'adminpush_' . uniqid() . '@example.com',
+            'password' => Hash::make('secret1234'),
+        ]);
+
+        $plan = MembershipPlan::first();
+        Member::create([
+            'member_code' => '110',
+            'full_name' => 'Existing 110',
+            'phone' => '081200000110',
+            'password' => Hash::make('secret1234'),
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'status' => 'active',
+            'payment_status' => 'paid',
+        ]);
+
+        $this->mock(\App\Services\GoogleSheetsService::class, function ($mock) {
+            $mock->shouldReceive('upsertMember')
+                ->once()
+                ->with(\Mockery::on(fn ($m) => $m->full_name === 'Member Tambah Admin' && $m->member_code === '111'));
+        });
+
+        $storeRes = $this->actingAs($admin, 'admin')->post('/admin/members', [
+            'full_name' => 'Member Tambah Admin',
+            'phone' => '081355556666',
+            'category' => 'general',
+            'plan_id' => $plan->id,
+            'start_date' => today()->toDateString(),
+            'payment_status' => 'paid',
+        ]);
+        $storeRes->assertSessionHas('success');
+    }
+
+    public function test_existing_member_from_sheets_can_activate_account_with_gmail_otp_and_login(): void
+    {
+        $capturedOtp = null;
+        $capturedToEmail = null;
+        $this->mock(\App\Services\GmailApiService::class, function ($mock) use (&$capturedOtp, &$capturedToEmail) {
+            $mock->shouldReceive('sendOtpEmail')
+                ->once()
+                ->andReturnUsing(function ($member, $toEmail, $otp, $minutes) use (&$capturedOtp, &$capturedToEmail) {
+                    $capturedOtp = $otp;
+                    $capturedToEmail = $toEmail;
+                });
+        });
+
+        $plan = MembershipPlan::first();
+        $endDate = today()->addDays(15)->toDateString();
+
+        $oldMember = Member::create([
+            'member_code' => '1345',
+            'full_name' => 'Member Lama Sheets',
+            'email' => null,
+            'phone' => '0812-3456-7890',
+            'password' => Hash::make('temp-sheets-pass-1345'),
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'status' => 'active',
+            'payment_status' => 'paid',
+            'requires_registration_fee' => false,
+            'start_date' => today()->subDays(15)->toDateString(),
+            'end_date' => $endDate,
+            'qr_token' => 'existing-qr-token-1345',
+        ]);
+
+        \App\Models\Payment::create([
+            'member_id' => $oldMember->id,
+            'plan_id' => $plan->id,
+            'reference' => 'PAY-OLD-1345',
+            'amount' => $plan->general_price,
+            'registration_fee' => 0,
+            'method' => 'cash',
+            'status' => 'paid',
+            'paid_at' => now()->subDays(15),
+            'period_start' => today()->subDays(15)->toDateString(),
+            'period_end' => $endDate,
+        ]);
+
+        \App\Models\CheckIn::create([
+            'member_id' => $oldMember->id,
+            'checked_in_at' => now()->subDays(2),
+            'access_granted' => true,
+            'notes' => 'QR Check-in lama',
+        ]);
+
+        $this->get('/aktivasi')
+            ->assertOk()
+            ->assertSee('AKTIVASI AKUN');
+
+        // Phone normalization test: +6281234567890 matches 0812-3456-7890
+        $sendRes = $this->post('/aktivasi/kirim-otp', [
+            'member_code' => '1345',
+            'phone' => '+6281234567890',
+            'email' => 'MemberLama1345@GMAIL.COM',
+        ]);
+        $sendRes->assertRedirect('/aktivasi');
+        $sendRes->assertSessionHas('success');
+
+        $this->assertSame('memberlama1345@gmail.com', $capturedToEmail);
+        $this->assertNotNull($capturedOtp);
+        $this->assertSame(6, strlen($capturedOtp));
+
+        $otpRecord = \App\Models\MemberActivationOtp::where('member_id', $oldMember->id)->firstOrFail();
+        $this->assertNotSame($capturedOtp, $otpRecord->otp_hash);
+        $this->assertTrue(Hash::check($capturedOtp, $otpRecord->otp_hash));
+
+        // Verify OTP
+        $verifyRes = $this->post('/aktivasi/verifikasi-otp', [
+            'otp' => $capturedOtp,
+        ]);
+        $verifyRes->assertRedirect('/aktivasi');
+        $verifyRes->assertSessionHas('success');
+
+        // Set password
+        $passRes = $this->post('/aktivasi/buat-password', [
+            'password' => 'PasswordBaru123',
+            'password_confirmation' => 'PasswordBaru123',
+        ]);
+        $passRes->assertRedirect('/login');
+        $passRes->assertSessionHas('success');
+
+        // Ensure no duplicate member created and existing attributes/relations are untouched
+        $this->assertSame(1, Member::where('member_code', '1345')->count());
+
+        $oldMember->refresh();
+        $this->assertSame('memberlama1345@gmail.com', $oldMember->email);
+        $this->assertTrue(Hash::check('PasswordBaru123', $oldMember->password));
+        $this->assertSame('active', $oldMember->status);
+        $this->assertSame($endDate, $oldMember->end_date->toDateString());
+        $this->assertFalse((bool) $oldMember->requires_registration_fee);
+        $this->assertSame('existing-qr-token-1345', $oldMember->qr_token);
+        $this->assertSame(1, \App\Models\Payment::where('member_id', $oldMember->id)->count());
+        $this->assertSame(1, \App\Models\CheckIn::where('member_id', $oldMember->id)->count());
+
+        // Login with activated Gmail and password
+        $loginRes = $this->post('/login', [
+            'email' => 'memberlama1345@gmail.com',
+            'password' => 'PasswordBaru123',
+        ]);
+        $loginRes->assertRedirect('/dashboard');
+        $this->assertAuthenticatedAs($oldMember, 'member');
+    }
+
+    public function test_member_activation_security_limits_expiry_attempts_resend_and_uniqueness(): void
+    {
+        $sentOtps = [];
+        $this->mock(\App\Services\GmailApiService::class, function ($mock) use (&$sentOtps) {
+            $mock->shouldReceive('sendOtpEmail')
+                ->twice()
+                ->andReturnUsing(function ($member, $toEmail, $otp, $minutes) use (&$sentOtps) {
+                    $sentOtps[] = $otp;
+                });
+        });
+
+        $plan = MembershipPlan::first();
+
+        $memberA = Member::create([
+            'member_code' => '1346',
+            'full_name' => 'Member A',
+            'email' => null,
+            'phone' => '081311112222',
+            'password' => Hash::make('temp-sheets-pass-1346'),
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'status' => 'expired',
+            'payment_status' => 'paid',
+            'requires_registration_fee' => false,
+            'end_date' => today()->subDays(5)->toDateString(),
+        ]);
+
+        Member::create([
+            'member_code' => '1347',
+            'full_name' => 'Member Sudah Aktif',
+            'email' => 'sudahaktif@gmail.com',
+            'phone' => '081399998888',
+            'password' => Hash::make('secret1234'),
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'status' => 'active',
+            'payment_status' => 'paid',
+        ]);
+
+        // 1. Non-Gmail email rejected
+        $this->post('/aktivasi/kirim-otp', [
+            'member_code' => '1346',
+            'phone' => '081311112222',
+            'email' => 'bukan@yahoo.com',
+        ])->assertSessionHasErrors('email');
+
+        // 2. Wrong phone rejected
+        $this->post('/aktivasi/kirim-otp', [
+            'member_code' => '1346',
+            'phone' => '081300000000',
+            'email' => 'member1346@gmail.com',
+        ])->assertSessionHasErrors('member_code');
+
+        // 3. Duplicate Gmail rejected
+        $this->post('/aktivasi/kirim-otp', [
+            'member_code' => '1346',
+            'phone' => '081311112222',
+            'email' => 'sudahaktif@gmail.com',
+        ])->assertSessionHasErrors('email');
+
+        // 4. Already-activated member rejected
+        $this->post('/aktivasi/kirim-otp', [
+            'member_code' => '1347',
+            'phone' => '081399998888',
+            'email' => 'baru1347@gmail.com',
+        ])->assertSessionHasErrors('member_code');
+
+        // 5. Bypassing OTP to set password directly is rejected
+        $this->post('/aktivasi/buat-password', [
+            'password' => 'BypassAttempt123',
+            'password_confirmation' => 'BypassAttempt123',
+        ])->assertRedirect('/aktivasi');
+        $this->assertNull($memberA->fresh()->email);
+
+        // 6. Send valid OTP
+        $this->post('/aktivasi/kirim-otp', [
+            'member_code' => '1346',
+            'phone' => '081311112222',
+            'email' => 'member1346@gmail.com',
+        ])->assertRedirect('/aktivasi');
+
+        // 7. Resend within 60s cooldown is blocked
+        $this->post('/aktivasi/kirim-ulang')
+            ->assertSessionHas('error');
+
+        // 8. 5 wrong OTP attempts lock out verification
+        for ($i = 0; $i < 5; $i++) {
+            $this->post('/aktivasi/verifikasi-otp', ['otp' => '000000'])
+                ->assertSessionHasErrors('otp');
+        }
+        $otpRecord = \App\Models\MemberActivationOtp::where('member_id', $memberA->id)->firstOrFail();
+        $this->assertSame(5, $otpRecord->attempts);
+
+        // 6th attempt even with potentially valid format is blocked by attempt limit
+        $this->post('/aktivasi/verifikasi-otp', ['otp' => '123456'])
+            ->assertSessionHasErrors('otp');
+
+        // 9. Resend after 60s cooldown resets attempts and issues new OTP
+        $this->travel(61)->seconds();
+        $this->post('/aktivasi/kirim-ulang')
+            ->assertRedirect('/aktivasi')
+            ->assertSessionHas('success');
+
+        $this->assertCount(2, $sentOtps);
+        $newOtp = $sentOtps[1];
+
+        // 10. Expired OTP (> 5 minutes) is rejected
+        $this->travel(6)->minutes();
+        $this->post('/aktivasi/verifikasi-otp', ['otp' => $newOtp])
+            ->assertSessionHasErrors('otp');
+        $this->assertNull($memberA->fresh()->email);
+    }
+
+    public function test_gmail_oauth_connection_is_admin_only_stores_encrypted_refresh_token_and_sends_otp_via_gmail_api(): void
+    {
+        $plan = MembershipPlan::first();
+        $member = Member::create([
+            'member_code' => '1399',
+            'full_name' => 'Member Uji OAuth',
+            'email' => 'member1399@gmail.com',
+            'phone' => '081377778888',
+            'password' => Hash::make('secret1234'),
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'status' => 'active',
+            'payment_status' => 'paid',
+        ]);
+
+        // 1. Guest & Member cannot access Gmail OAuth routes
+        $this->get('/google/oauth/connect')->assertRedirect('/login');
+        $this->get('/google/oauth/callback?code=fake&state=fake')->assertRedirect('/login');
+        $this->post('/admin/google/oauth/disconnect')->assertRedirect('/login');
+
+        $this->actingAs($member, 'member')->get('/google/oauth/connect')->assertRedirect('/login');
+        $this->actingAs($member, 'member')->get('/google/oauth/callback?code=fake&state=fake')->assertRedirect('/login');
+        $this->actingAs($member, 'member')->post('/admin/google/oauth/disconnect')->assertRedirect('/login');
+
+        // 2. Admin can initiate OAuth connect (verify scope gmail.send & redirect URI)
+        $admin = Admin::create([
+            'name' => 'Admin OAuth',
+            'email' => 'admin-oauth@primefitness.test',
+            'password' => Hash::make('admin1234'),
+        ]);
+
+        $this->assertSame('http://127.0.0.1:8000/google/oauth/callback', config('services.google.gmail.redirect_uri'));
+        $this->assertSame('primefitnessstudio2@gmail.com', config('services.google.gmail.sender_email'));
+
+        $connectRes = $this->actingAs($admin, 'admin')->get('/google/oauth/connect');
+        $connectRes->assertRedirect();
+        $authUrl = $connectRes->headers->get('Location');
+        $this->assertStringContainsString('accounts.google.com', $authUrl);
+        $this->assertStringContainsString('gmail.send', $authUrl);
+        $this->assertStringContainsString(urlencode('http://127.0.0.1:8000/google/oauth/callback'), $authUrl);
+
+        // 3. Invalid OAuth state is rejected
+        $this->actingAs($admin, 'admin')
+            ->get('/google/oauth/callback?code=dummy&state=wrong-state')
+            ->assertRedirect('/admin/dashboard')
+            ->assertSessionHas('error');
+
+        // 4. Encrypted refresh token storage & hidden serialization
+        $tokenRecord = \App\Models\GoogleOAuthToken::create([
+            'provider' => 'gmail',
+            'email' => 'primefitnessstudio2@gmail.com',
+            'access_token' => 'ya29.test-access-token',
+            'refresh_token' => '1//0g-test-refresh-token',
+            'expires_at' => now()->addMinutes(50),
+            'scopes' => \Google\Service\Gmail::GMAIL_SEND,
+            'connected_by_admin_id' => $admin->id,
+        ]);
+
+        $rawRow = \Illuminate\Support\Facades\DB::table('google_oauth_tokens')->where('id', $tokenRecord->id)->first();
+        $this->assertNotSame('1//0g-test-refresh-token', $rawRow->refresh_token);
+        $this->assertNotSame('ya29.test-access-token', $rawRow->access_token);
+        $this->assertSame('1//0g-test-refresh-token', $tokenRecord->fresh()->refresh_token);
+        $this->assertArrayNotHasKey('refresh_token', $tokenRecord->toArray());
+        $this->assertArrayNotHasKey('access_token', $tokenRecord->toArray());
+
+        // 5. GmailApiService builds valid RFC 2822 base64url message and sends via Gmail API
+        $capturedRaw = null;
+        $gmailService = new class ($capturedRaw) extends \App\Services\GmailApiService {
+            public function __construct(public ?string &$capturedRaw) {}
+
+            protected function sendRawGmailMessage(\Google\Client $client, \Google\Service\Gmail\Message $message): void
+            {
+                $this->capturedRaw = $message->getRaw();
+            }
+        };
+
+        $gmailService->sendOtpEmail($member, 'member1399@gmail.com', '654321', 5);
+        $this->assertNotNull($capturedRaw);
+
+        $decodedMime = base64_decode(strtr($capturedRaw, '-_', '+/'));
+        $this->assertStringContainsString('From: Prime Fitness Studio <primefitnessstudio2@gmail.com>', $decodedMime);
+        $this->assertStringContainsString('To: <member1399@gmail.com>', $decodedMime);
+
+        // 6. Admin can disconnect Gmail OAuth
+        $this->actingAs($admin, 'admin')
+            ->post('/admin/google/oauth/disconnect')
+            ->assertRedirect('/admin/dashboard')
+            ->assertSessionHas('success');
+        $this->assertFalse(app(\App\Services\GmailApiService::class)->isConnected());
+    }
 }
