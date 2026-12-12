@@ -25,6 +25,16 @@ Setiap request `POST /chat`, `POST /menu`, `POST /handoff/start` membawa data ak
 - Akun yang belum tercatat sebagai member: kirim `"member": null` (dianggap calon member).
 - Bila field `member` tidak dikirim sama sekali, data terakhir yang tersimpan tetap dipakai.
 
+## Pengunjung yang belum login (calon member)
+Widget juga tampil di halaman landing, login, dan register. Pengunjung tanpa akun memakai
+`user_id` = `web:tamu-<acak>` (nilai acak dibuat Laravel, disimpan di cookie terenkripsi ~30 hari) dan `"member": null`.
+- Sapaan sama seperti member, tanpa nama ("Kak"); web tidak mengirim `first_name` atau `nama_lengkap` untuk tamu.
+- Cek Membership: `E0_TAMU` dengan tombol `url:/login` (Masuk) dan `url:/register` (Daftar).
+- Chat Admin sama seperti member (`POST /menu` `{pilihan:"chat_admin"}`, atau permintaan admin lewat pesan), tanpa
+  data kontak. Balasan admin diambil widget lewat `GET /chat/pesan-baru` selama cookie tamu masih sama.
+- Untuk admin, tamu selalu bernama "Pengunjung web" dengan `jenis` "calon member".
+- Kolom `profil_pengguna.no_hp` sudah ada di database, tetapi saat ini tidak dipakai.
+
 ## Prima di web member
 | Aksi | Endpoint |
 |---|---|

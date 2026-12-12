@@ -95,6 +95,11 @@ E7_EXPIRED_LAMA = ("Membership Kakak sudah berakhir sejak {tanggal}. Karena suda
 E8_TIDAK_DITEMUKAN = ("Membership Kakak belum aktif atau tanggalnya belum tercatat. "
                       "Admin akan membantu mengecek, ya, Kak.")
 
+# E0. Pengunjung web yang belum login (user_id web:tamu-...): arahkan ke halaman masuk/daftar
+E0_TAMU = "Untuk cek masa aktif membership, silakan masuk dulu ke akun Kakak ya."
+TOMBOL_MASUK = tombol("Masuk", "url:/login")
+TOMBOL_DAFTAR = tombol("Daftar", "url:/register")
+
 TEKS_STATUS = {"E3": E3_AKTIF, "E4": E4_HAMPIR_HABIS, "E5": E5_HARI_TERAKHIR,
                "E6": E6_EXPIRED, "E7": E7_EXPIRED_LAMA, "E8": E8_TIDAK_DITEMUKAN}
 

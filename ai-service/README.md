@@ -5,7 +5,8 @@ Chatbot **Prima** untuk web member, dan API untuk menu **Chat** di web admin. Ch
 
 Web (Laravel) memanggil layanan ini **dari server**, dengan `user_id` `web:<id user>` dan data member yang
 sedang login di field `member` (nama, no member, no HP, tanggal berakhir; sumbernya Google Sheet gym yang
-disinkron web). Kontrak lengkap: `docs/API_HALAMAN_CHAT.md`.
+disinkron web). Pengunjung yang belum login (calon member, di landing, login, dan register) memakai
+`user_id` `web:tamu-<acak>` dengan `member: null`. Kontrak lengkap: `docs/API_HALAMAN_CHAT.md`.
 
 Endpoint utama:
 - `GET /health`: cek layanan hidup, model termuat, dan ambang yang dipakai

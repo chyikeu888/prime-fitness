@@ -36,6 +36,14 @@ def normalisasi_hp(no_hp) -> str:
     return angka
 
 
+AWALAN_TAMU = "web:tamu-"
+
+
+def adalah_tamu(user_id: str) -> bool:
+    """Pengunjung web yang belum login (landing, login, register): user_id "web:tamu-<acak>"."""
+    return str(user_id or "").startswith(AWALAN_TAMU)
+
+
 def _dari_baris(r: dict | None) -> dict | None:
     if not r:
         return None

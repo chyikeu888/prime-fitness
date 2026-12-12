@@ -158,4 +158,5 @@
     </div>
 </main>
 </div>
+@include('member.partials.prima')
 @endsection

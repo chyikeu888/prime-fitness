@@ -29,6 +29,22 @@ Route::match(['get', 'post'], '/logout', [UnifiedLoginController::class, 'logout
 Route::get('/register',  [MemberRegisterController::class, 'showForm'])->name('register');
 Route::post('/register', [MemberRegisterController::class, 'register']);
 
+// Prima untuk pengunjung yang belum login (landing, login, register). Identitas tamu dari cookie
+// terenkripsi; member yang sedang login tetap memakai identitasnya. Dibatasi per IP.
+Route::prefix('tamu/prima')->name('tamu.prima.')->controller(PrimaController::class)->group(function () {
+    Route::middleware('throttle:20,1,prima-tamu')->group(function () {
+        Route::post('/buka', 'buka')->name('buka');
+        Route::post('/chat', 'chat')->name('chat');
+        Route::post('/menu', 'menu')->name('menu');
+        Route::post('/kembali', 'kembali')->name('kembali');
+    });
+    // polling balasan admin (tiap 10 detik selama panel terbuka) dihitung terpisah
+    Route::middleware('throttle:30,1,prima-tamu-baca')->group(function () {
+        Route::get('/riwayat', 'riwayat')->name('riwayat');
+        Route::get('/pesan-baru', 'pesanBaru')->name('pesan-baru');
+    });
+});
+
 // ─── Member Area (Protected) ─────────────────────────────────────────────────
 Route::middleware(MemberAuthenticate::class)->group(function () {
     Route::get('/dashboard', [MemberController::class, 'dashboard'])->name('member.dashboard');

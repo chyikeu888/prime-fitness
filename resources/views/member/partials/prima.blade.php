@@ -1,16 +1,26 @@
-{{-- Prima: tombol chat melayang dan panel chat di dashboard member (acuan: artboard "Prima di web member") --}}
+{{--
+    Prima: tombol chat melayang dan panel chat (acuan: artboard "Prima di web member").
+    Satu partial untuk dua mode: member (dashboard, atau halaman publik saat sudah login) dan tamu
+    (landing, login, register untuk pengunjung yang belum login, route /tamu/prima/*).
+    Pakai: @include('member.partials.prima'); mode dipilih otomatis dari member yang login.
+--}}
 @php
-    $primaNama = strtok(trim((string) $member->full_name), ' ') ?: 'Kak';
-    $primaNama = mb_convert_case(mb_strtolower($primaNama), MB_CASE_TITLE);
-    $primaSisa = null;
-    if ($member->end_date && $member->end_date->copy()->startOfDay()->gte(now()->startOfDay())) {
-        $primaSisa = $member->days_remaining;
+    $primaMember = $member ?? \Illuminate\Support\Facades\Auth::guard('member')->user();
+    $primaTamu = !$primaMember;
+    $primaTeaser = null;
+    if ($primaMember) {
+        $primaNama = strtok(trim((string) $primaMember->full_name), ' ') ?: 'Kak';
+        $primaNama = mb_convert_case(mb_strtolower($primaNama), MB_CASE_TITLE);
+        $primaSisa = null;
+        if ($primaMember->end_date && $primaMember->end_date->copy()->startOfDay()->gte(now()->startOfDay())) {
+            $primaSisa = $primaMember->days_remaining;
+        }
+        $primaTeaser = $primaSisa !== null && $primaSisa <= 7
+            ? ($primaSisa === 0
+                ? "Hai {$primaNama}, hari ini hari terakhir masa aktifmu. Mau Prima bantu perpanjang?"
+                : "Hai {$primaNama}, masa aktifmu tinggal {$primaSisa} hari. Mau Prima bantu perpanjang?")
+            : null;
     }
-    $primaTeaser = $primaSisa !== null && $primaSisa <= 7
-        ? ($primaSisa === 0
-            ? "Hai {$primaNama}, hari ini hari terakhir masa aktifmu. Mau Prima bantu perpanjang?"
-            : "Hai {$primaNama}, masa aktifmu tinggal {$primaSisa} hari. Mau Prima bantu perpanjang?")
-        : null;
 @endphp
 
 @push('styles')
@@ -86,7 +96,9 @@
 @push('scripts')
 <script>
 (() => {
-    const BASE = @json(url('prima'));
+    const TAMU = @json($primaTamu);
+    const BASE = @json($primaTamu ? url('tamu/prima') : url('prima'));
+    const APP = @json(rtrim(url('/'), '/'));
     const CSRF = document.querySelector('meta[name="csrf-token"]').content;
     const GAGAL = @json(\App\Services\AiService::PESAN_GAGAL);
     const TANYA_PERPANJANG = 'Aku mau perpanjang membership';
@@ -120,7 +132,8 @@
         if (res && res.ok && data && data.ok !== false) return data;
         let pesan = data && data.pesan;
         if (!pesan && data && data.errors) pesan = Object.values(data.errors)[0][0];
-        if (res && res.status === 419) pesan = 'Sesi login sudah habis. Muat ulang halaman ini, ya.';
+        if (res && res.status === 419) pesan = TAMU ? 'Halaman ini sudah lama terbuka. Muat ulang halaman, ya.' : 'Sesi login sudah habis. Muat ulang halaman ini, ya.';
+        if (res && res.status === 429) pesan = 'Pesannya terlalu cepat. Tunggu sebentar, lalu coba lagi, ya.';
         throw new Error(pesan || GAGAL);
     }
 
@@ -199,6 +212,7 @@
 
     function tekanTombol(b) {
         const p = b.payload;
+        if (p.startsWith('url:/')) { window.location.href = APP + p.slice(4); return; }  // halaman web ini (Masuk, Daftar)
         if (p.startsWith('url:')) { window.open(p.slice(4), '_blank', 'noopener'); return; }
         if (p.startsWith('intent:')) { if (S.lastText) kirimTeks(S.lastText, p.slice(7), b.label); return; }
         if (p === 'admin:kembali') { jalankan(b.label, () => api('POST', '/kembali')); return; }

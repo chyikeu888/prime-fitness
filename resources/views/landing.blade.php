@@ -380,4 +380,5 @@
 </footer>
 
 </div>
+@include('member.partials.prima')
 @endsection

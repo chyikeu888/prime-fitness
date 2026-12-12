@@ -24,11 +24,24 @@ class AiService
 
     public const TIMEOUT_DETIK = 15;
 
+    /** Pengunjung yang belum login (calon member): user_id "web:tamu-<acak>". */
+    public const AWALAN_TAMU = 'web:tamu-';
+
     // ---------- data member dari user yang login ----------
 
     public static function userId(Member $member): string
     {
         return 'web:' . $member->id;
+    }
+
+    public static function userIdTamu(string $acak): string
+    {
+        return static::AWALAN_TAMU . $acak;
+    }
+
+    public static function adalahTamu(?string $userId): bool
+    {
+        return str_starts_with((string) $userId, static::AWALAN_TAMU);
     }
 
     /**
@@ -63,11 +76,32 @@ class AiService
         ];
     }
 
-    // ---------- Prima di web member ----------
-
-    public function chat(Member $member, string $text, ?string $intentPaksa = null): array
+    /**
+     * Pengguna widget Prima: member yang login, atau user_id tamu ("web:tamu-<acak>").
+     * Tamu dikirim dengan member null dan tanpa nama, jadi Prima menyapanya "Kak".
+     */
+    private static function idDari(Member|string $siapa): string
     {
-        $body = ['user_id' => static::userId($member), 'text' => $text] + static::profil($member);
+        if ($siapa instanceof Member) {
+            return static::userId($siapa);
+        }
+        if (!static::adalahTamu($siapa)) {
+            throw new \InvalidArgumentException('user_id tamu harus diawali ' . static::AWALAN_TAMU);
+        }
+
+        return $siapa;
+    }
+
+    private static function profilDari(Member|string $siapa): array
+    {
+        return $siapa instanceof Member ? static::profil($siapa) : ['member' => null];
+    }
+
+    // ---------- Prima di web (member dan tamu) ----------
+
+    public function chat(Member|string $siapa, string $text, ?string $intentPaksa = null): array
+    {
+        $body = ['user_id' => static::idDari($siapa), 'text' => $text] + static::profilDari($siapa);
         if ($intentPaksa !== null && $intentPaksa !== '') {
             $body['intent_paksa'] = $intentPaksa;
         }
@@ -75,29 +109,35 @@ class AiService
         return $this->post('/chat', $body);
     }
 
-    public function menu(Member $member, string $pilihan): array
+    public function menu(Member|string $siapa, string $pilihan): array
     {
-        return $this->post('/menu', ['user_id' => static::userId($member), 'pilihan' => $pilihan] + static::profil($member));
+        return $this->post('/menu', ['user_id' => static::idDari($siapa), 'pilihan' => $pilihan] + static::profilDari($siapa));
+    }
+
+    /** Mode admin aktif atau tidak (GET /handoff/status). */
+    public function statusAdmin(Member|string $siapa): array
+    {
+        return $this->get('/handoff/status', ['user_id' => static::idDari($siapa)]);
     }
 
     /** Member menekan "Kembali ke Prima". */
-    public function kembaliKePrima(Member $member): array
+    public function kembaliKePrima(Member|string $siapa): array
     {
-        return $this->post('/handoff/end', ['oleh' => 'member', 'user_id' => static::userId($member)]);
+        return $this->post('/handoff/end', ['oleh' => 'member', 'user_id' => static::idDari($siapa)]);
     }
 
-    public function riwayat(Member $member, ?int $sebelum = null, int $limit = 30): array
+    public function riwayat(Member|string $siapa, ?int $sebelum = null, int $limit = 30): array
     {
         return $this->get('/chat/riwayat', array_filter([
-            'user_id' => static::userId($member),
+            'user_id' => static::idDari($siapa),
             'sebelum' => $sebelum,
             'limit'   => $limit,
         ], fn ($v) => $v !== null));
     }
 
-    public function pesanBaru(Member $member, int $setelah = 0): array
+    public function pesanBaru(Member|string $siapa, int $setelah = 0): array
     {
-        return $this->get('/chat/pesan-baru', ['user_id' => static::userId($member), 'setelah' => $setelah]);
+        return $this->get('/chat/pesan-baru', ['user_id' => static::idDari($siapa), 'setelah' => $setelah]);
     }
 
     // ---------- pemanggilan umum (dipakai juga oleh menu Chat admin) ----------

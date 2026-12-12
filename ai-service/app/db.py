@@ -87,6 +87,10 @@ KOLOM_LOG_BARU = {
     "gemini_relevan": "INTEGER", # 1 / 0 / NULL (Gemini tidak dipanggil)
     "tawarkan_admin": "INTEGER", # 1 = Prima belum punya infonya (bahan "Ajari Prima")
 }
+# Kolom profil tambahan
+KOLOM_PROFIL_BARU = {
+    "no_hp": "TEXT",  # disiapkan untuk nomor WhatsApp calon member; saat ini tidak dipakai web
+}
 # Kolom tiket tambahan
 KOLOM_TIKET_BARU = {
     "asal": "TEXT",         # model / tombol / pengingat
@@ -119,6 +123,10 @@ def siapkan():
         for nama, tipe in KOLOM_TIKET_BARU.items():
             if nama not in ada:
                 con.execute(f"ALTER TABLE tindak_lanjut ADD COLUMN {nama} {tipe}")
+        ada = {r["name"] for r in con.execute("PRAGMA table_info(profil_pengguna)")}
+        for nama, tipe in KOLOM_PROFIL_BARU.items():
+            if nama not in ada:
+                con.execute(f"ALTER TABLE profil_pengguna ADD COLUMN {nama} {tipe}")
 
 
 # ---------- log ----------
@@ -158,16 +166,18 @@ def profil(user_id) -> dict:
     return dict(r) if r else {}
 
 
-def simpan_profil(user_id, first_name=None, nama_lengkap=None, username=None) -> bool:
+def simpan_profil(user_id, first_name=None, nama_lengkap=None, username=None, no_hp=None) -> bool:
     """Perbarui profil (nilai kosong tidak menimpa yang lama). True bila user ini baru pertama kali."""
     with _koneksi() as con:
         baru = con.execute("SELECT 1 FROM profil_pengguna WHERE user_id=?", (user_id,)).fetchone() is None
         con.execute(
-            "INSERT INTO profil_pengguna (user_id, first_name, nama_lengkap, username, diperbarui) VALUES (?,?,?,?,?)"
+            "INSERT INTO profil_pengguna (user_id, first_name, nama_lengkap, username, no_hp, diperbarui)"
+            " VALUES (?,?,?,?,?,?)"
             " ON CONFLICT(user_id) DO UPDATE SET first_name=COALESCE(excluded.first_name, first_name),"
             " nama_lengkap=COALESCE(excluded.nama_lengkap, nama_lengkap),"
-            " username=COALESCE(excluded.username, username), diperbarui=excluded.diperbarui",
-            (user_id, first_name, nama_lengkap, username, _iso(_sekarang())))
+            " username=COALESCE(excluded.username, username), no_hp=COALESCE(excluded.no_hp, no_hp),"
+            " diperbarui=excluded.diperbarui",
+            (user_id, first_name, nama_lengkap, username, no_hp, _iso(_sekarang())))
     return baru
 
 

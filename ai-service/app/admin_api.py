@@ -106,9 +106,12 @@ def _status_member(m: dict | None) -> dict:
 def _orang(user_id: str) -> dict:
     profil = db.profil(user_id)
     m = members.cari_member(user_id)
-    nama = handoff.nama_untuk_admin(user_id, profil)
-    if nama == "-":
-        nama = profil.get("first_name") or f"Pengguna {kanal.nama_kanal(user_id)}"
+    if members.adalah_tamu(user_id):  # pengunjung web tanpa akun: tidak ada nama, tampil seragam untuk admin
+        nama = "Pengunjung web"
+    else:
+        nama = handoff.nama_untuk_admin(user_id, profil)
+        if nama == "-":
+            nama = profil.get("first_name") or f"Pengguna {kanal.nama_kanal(user_id)}"
     return {"user_id": user_id, "nama": nama, "kanal": kanal.nama_kanal(user_id),
             "username": profil.get("username"), "jenis": "member" if m else "calon member",
             "status_member": _status_member(m), "_m": m}

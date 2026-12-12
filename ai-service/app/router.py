@@ -76,6 +76,8 @@ def balasan_status(m: dict, hari_ini: date | None = None) -> dict:
 
 
 def cek_membership(user_id: str) -> dict:
+    if members.adalah_tamu(user_id):  # pengunjung yang belum login: minta masuk dulu
+        return _hasil(T.E0_TAMU, [T.TOMBOL_MASUK, T.TOMBOL_DAFTAR], action="perlu_masuk")
     m = members.cari_member(user_id)
     if m is None:
         return _hasil(T.E1_BELUM_TERHUBUNG, [T.TOMBOL_CHAT_ADMIN], action="bukan_member")

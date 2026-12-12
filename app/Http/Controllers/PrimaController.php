@@ -7,16 +7,24 @@ use App\Services\AiService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cookie;
+use Illuminate\Support\Str;
 
 /**
- * Widget Prima di dashboard member. Browser memanggil route ini (fetch JSON + CSRF), lalu
- * Laravel meneruskannya ke ai-service dengan data member yang sedang login.
+ * Widget Prima di dashboard member, serta di landing, login, dan register untuk pengunjung yang belum login.
+ * Browser memanggil route ini (fetch JSON + CSRF), lalu Laravel meneruskannya ke ai-service dengan data
+ * member yang sedang login, atau dengan identitas tamu "web:tamu-<acak>" dari cookie terenkripsi.
  * Respons dirapikan: hanya teks balasan, tombol, dan mode admin yang dikirim ke browser.
  */
 class PrimaController extends Controller
 {
     /** Awalan payload tombol yang dimengerti widget (lihat ai-service/app/templates.py). */
     private const AWALAN_TOMBOL = ['menu:', 'intent:', 'admin:kembali', 'url:'];
+
+    /** Cookie identitas tamu: nilai acak (ULID), dienkripsi Laravel, berlaku 30 hari. */
+    public const COOKIE_TAMU = 'prima_tamu';
+
+    private const UMUR_COOKIE_MENIT = 60 * 24 * 30;
 
     public function __construct(private AiService $ai)
     {
@@ -28,8 +36,8 @@ class PrimaController extends Controller
      */
     public function buka(): JsonResponse
     {
-        $m = $this->member();
-        $status = $this->ai->get('/handoff/status', ['user_id' => AiService::userId($m)]);
+        $m = $this->siapa();
+        $status = $this->ai->statusAdmin($m);
         if (!$status['ok']) {
             return $this->gagal($status);
         }
@@ -66,7 +74,7 @@ class PrimaController extends Controller
             'text.max'      => 'Pesannya terlalu panjang, maksimal 500 karakter.',
         ]);
 
-        return $this->jawab($this->ai->chat($this->member(), trim($data['text']), $data['intent_paksa'] ?? null));
+        return $this->jawab($this->ai->chat($this->siapa(), trim($data['text']), $data['intent_paksa'] ?? null));
     }
 
     public function menu(Request $request): JsonResponse
@@ -75,19 +83,19 @@ class PrimaController extends Controller
             'pilihan' => 'required|in:start,menu,info_gym,tips_kebugaran,cek_membership,chat_admin',
         ])['pilihan'];
 
-        return $this->jawab($this->ai->menu($this->member(), $pilihan));
+        return $this->jawab($this->ai->menu($this->siapa(), $pilihan));
     }
 
     /** Tombol "Kembali ke Prima" saat sedang chat dengan admin. */
     public function kembali(): JsonResponse
     {
-        return $this->jawab($this->ai->kembaliKePrima($this->member()));
+        return $this->jawab($this->ai->kembaliKePrima($this->siapa()));
     }
 
     public function riwayat(Request $request): JsonResponse
     {
         $sebelum = $request->validate(['sebelum' => 'nullable|integer|min:1'])['sebelum'] ?? null;
-        $hasil = $this->ai->riwayat($this->member(), $sebelum !== null ? (int) $sebelum : null);
+        $hasil = $this->ai->riwayat($this->siapa(), $sebelum !== null ? (int) $sebelum : null);
 
         return $hasil['ok']
             ? response()->json(['ok' => true] + $this->rapikanRiwayat($hasil['data'] ?? []))
@@ -98,7 +106,7 @@ class PrimaController extends Controller
     public function pesanBaru(Request $request): JsonResponse
     {
         $setelah = (int) ($request->validate(['setelah' => 'nullable|integer|min:0'])['setelah'] ?? 0);
-        $hasil = $this->ai->pesanBaru($this->member(), $setelah);
+        $hasil = $this->ai->pesanBaru($this->siapa(), $setelah);
         if (!$hasil['ok']) {
             return $this->gagal($hasil);
         }
@@ -115,9 +123,29 @@ class PrimaController extends Controller
 
     // ---------- bantuan ----------
 
-    private function member(): Member
+    /**
+     * Member yang login, atau user_id tamu. Di route tamu, member yang sedang login tetap memakai
+     * identitasnya sendiri. Cookie tamu dibuat sekali lalu dipakai ulang supaya riwayat tetap ada.
+     */
+    private function siapa(): Member|string
     {
-        return Auth::guard('member')->user();
+        $member = Auth::guard('member')->user();
+        if ($member) {
+            return $member;
+        }
+
+        // disimpan per request (bukan di properti controller, yang bisa dipakai ulang antar-request)
+        $request = request();
+        if (!$request->attributes->has(self::COOKIE_TAMU)) {
+            $acak = (string) $request->cookie(self::COOKIE_TAMU);
+            if (!preg_match('/^[0-9a-z]{26}$/', $acak)) {
+                $acak = Str::lower((string) Str::ulid());
+                Cookie::queue(Cookie::make(self::COOKIE_TAMU, $acak, self::UMUR_COOKIE_MENIT, null, null, null, true, false, 'lax'));
+            }
+            $request->attributes->set(self::COOKIE_TAMU, AiService::userIdTamu($acak));
+        }
+
+        return $request->attributes->get(self::COOKIE_TAMU);
     }
 
     private function jawab(array $hasil): JsonResponse

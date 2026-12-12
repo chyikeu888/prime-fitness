@@ -208,6 +208,23 @@ class ChatController extends Controller
             ]);
         }
 
+        // Pengunjung web tanpa akun: tidak ada nama atau nomor, cukup label Calon member dan riwayat chat
+        if (AiService::adalahTamu($uid)) {
+            $rows = [['Status', 'Belum punya akun']];
+            if ($pertama) {
+                $rows[] = ['Pertama kali chat', $pertama];
+            }
+            if (isset($o['jumlah_chat'])) {
+                $rows[] = ['Jumlah chat', $o['jumlah_chat'] . ' pesan'];
+            }
+
+            return response()->json(['ok' => true, 'nama' => 'Pengunjung web', ...$status, 'rows' => $rows,
+                'catatan'   => 'Pengunjung ini chat dari halaman web tanpa akun. Balasanmu muncul saat ia membuka chat Prima lagi dari perangkat yang sama.',
+                'cta_label' => 'Daftarkan jadi member',
+                'cta_url'   => route('admin.members.create'),
+            ]);
+        }
+
         $rows = [['Status', 'Belum terdaftar']];
         if ($pertama) {
             $rows[] = ['Pertama kali chat', $pertama];

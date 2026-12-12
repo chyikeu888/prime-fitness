@@ -3,6 +3,7 @@
 Chatbot Prima untuk web member (widget di dashboard member) dan API halaman Chat admin (/admin/*).
 Semua teks dan tombol dibuat di sini; web cukup menampilkan respons. Web memanggil layanan ini dari
 server (Laravel), dengan user_id "web:<id user>" dan data member yang sedang login (field `member`).
+Pengunjung yang belum login (calon member) memakai user_id "web:tamu-<acak>" dengan member null.
 """
 import logging
 import time
