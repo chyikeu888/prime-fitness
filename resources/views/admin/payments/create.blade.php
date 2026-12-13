@@ -113,10 +113,34 @@
             @endforeach
         </select>
     </div>
+    <div class="form-group">
+        <label>Personal Trainer (Opsional)</label>
+        @php
+            $preselectedPt = old('pt_selection', ($preselectedMember?->personal_trainer_id && $preselectedMember?->pt_sessions) ? ($preselectedMember->personal_trainer_id . ':' . $preselectedMember->pt_sessions) : 'none');
+        @endphp
+        <select name="pt_selection" id="adminPtSelect" class="form-control">
+            <option value="none" data-pt-price="0" {{ $preselectedPt === 'none' ? 'selected' : '' }}>Tidak Memakai PT (Rp 0)</option>
+            @foreach($trainers as $trainer)
+                @foreach(($trainer->session_packages ?? []) as $pkg)
+                    @php
+                        $ptVal = $trainer->id . ':' . $pkg['sessions'];
+                        $sesiLabel = \App\Models\PersonalTrainer::formatSessionLabel((int) $pkg['sessions'], (int) ($pkg['bonus_sessions'] ?? 0));
+                    @endphp
+                    <option value="{{ $ptVal }}" data-pt-price="{{ (int) $pkg['price'] }}" {{ $preselectedPt === $ptVal ? 'selected' : '' }}>
+                        {{ $trainer->name }} — {{ $sesiLabel }} (Rp {{ number_format((int) $pkg['price'], 0, ',', '.') }})
+                    </option>
+                @endforeach
+            @endforeach
+        </select>
+    </div>
     <div id="adminFeeBreakdownBox" style="display:none;margin-bottom:16px;padding:12px 14px;background:var(--bg-2);border:1px solid var(--line);font-size:12px;">
         <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
             <span style="color:var(--muted);">Harga Paket</span>
             <strong id="adminPackagePriceText">Rp 0</strong>
+        </div>
+        <div id="adminPtFeeRow" style="display:none;justify-content:space-between;margin-bottom:6px;">
+            <span style="color:var(--muted);">Biaya Personal Trainer</span>
+            <strong id="adminPtPriceText" style="color:var(--cyan);">Rp 0</strong>
         </div>
         <div id="adminRegFeeRow" style="display:none;justify-content:space-between;margin-bottom:6px;">
             <span style="color:var(--muted);">Biaya Pendaftaran (Member Baru Website)</span>
@@ -178,9 +202,12 @@ document.addEventListener('DOMContentLoaded', function () {
     const resultsEl = document.getElementById('paymentMemberResults');
     const hintEl = document.getElementById('paymentMemberHint');
     const planSelectEl = document.getElementById('adminPlanSelect');
+    const ptSelectEl = document.getElementById('adminPtSelect');
     const amountInputEl = document.getElementById('adminAmountInput');
     const feeBoxEl = document.getElementById('adminFeeBreakdownBox');
     const pkgPriceEl = document.getElementById('adminPackagePriceText');
+    const ptFeeRowEl = document.getElementById('adminPtFeeRow');
+    const ptPriceEl = document.getElementById('adminPtPriceText');
     const regFeeRowEl = document.getElementById('adminRegFeeRow');
     const totalPriceEl = document.getElementById('adminTotalPriceText');
     let selectedLabel = searchEl ? searchEl.value : '';
@@ -196,10 +223,12 @@ document.addEventListener('DOMContentLoaded', function () {
         const selectedMember = members.find((m) => String(m.id) === String(hiddenIdEl.value));
         const selectedOpt = planSelectEl.options[planSelectEl.selectedIndex];
         const hasPlan = selectedOpt && selectedOpt.value !== '';
+        const selectedPtOpt = ptSelectEl ? ptSelectEl.options[ptSelectEl.selectedIndex] : null;
+        const ptFee = selectedPtOpt ? (Number(selectedPtOpt.dataset.ptPrice || 0) || 0) : 0;
         const needsRegFee = selectedMember ? Boolean(selectedMember.needs_registration_fee) : false;
         const regFee = needsRegFee ? 25000 : 0;
 
-        if (!hasPlan && !needsRegFee) {
+        if (!hasPlan && !needsRegFee && ptFee === 0) {
             feeBoxEl.style.display = 'none';
             return;
         }
@@ -208,19 +237,27 @@ document.addEventListener('DOMContentLoaded', function () {
         if (hasPlan) {
             const isStudent = selectedMember && selectedMember.category === 'student';
             pkgPrice = Number(isStudent ? selectedOpt.dataset.studentPrice : selectedOpt.dataset.generalPrice) || 0;
-            amountInputEl.value = pkgPrice + regFee;
+            amountInputEl.value = pkgPrice + regFee + ptFee;
         } else {
-            pkgPrice = Math.max(0, (Number(amountInputEl.value) || 0) - regFee);
+            pkgPrice = Math.max(0, (Number(amountInputEl.value) || 0) - regFee - ptFee);
+            if (ptFee > 0 && Number(amountInputEl.value || 0) < ptFee + regFee) {
+                amountInputEl.value = pkgPrice + regFee + ptFee;
+            }
         }
 
         feeBoxEl.style.display = 'block';
         if (pkgPriceEl) pkgPriceEl.textContent = formatRp(pkgPrice);
+        if (ptFeeRowEl) ptFeeRowEl.style.display = ptFee > 0 ? 'flex' : 'none';
+        if (ptPriceEl) ptPriceEl.textContent = formatRp(ptFee);
         if (regFeeRowEl) regFeeRowEl.style.display = needsRegFee ? 'flex' : 'none';
-        if (totalPriceEl) totalPriceEl.textContent = formatRp(pkgPrice + regFee);
+        if (totalPriceEl) totalPriceEl.textContent = formatRp(pkgPrice + regFee + ptFee);
     }
 
     if (planSelectEl) {
         planSelectEl.addEventListener('change', updateAdminFeeBreakdown);
+    }
+    if (ptSelectEl) {
+        ptSelectEl.addEventListener('change', updateAdminFeeBreakdown);
     }
     if (amountInputEl) {
         amountInputEl.addEventListener('input', function () {

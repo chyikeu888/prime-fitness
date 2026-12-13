@@ -90,8 +90,10 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/members/{member}',          [MemberManageController::class, 'show'])->name('members.show');
         Route::get('/members/{member}/edit',     [MemberManageController::class, 'edit'])->name('members.edit');
         Route::put('/members/{member}',          [MemberManageController::class, 'update'])->name('members.update');
-        Route::delete('/members/{member}',       [MemberManageController::class, 'destroy'])->name('members.destroy');
-        Route::post('/members/{member}/checkin', [MemberManageController::class, 'checkin'])->name('members.checkin');
+        Route::delete('/members/{member}',           [MemberManageController::class, 'destroy'])->name('members.destroy');
+        Route::post('/members/{member}/checkin',     [MemberManageController::class, 'checkin'])->name('members.checkin');
+        Route::post('/members/{member}/pt-session',  [MemberManageController::class, 'completePtSession'])->name('members.pt-session.complete');
+        Route::delete('/members/{member}/pt-session',[MemberManageController::class, 'undoPtSession'])->name('members.pt-session.undo');
 
         // Payments
         Route::get('/payments',                     [PaymentController::class, 'index'])->name('payments.index');
@@ -130,11 +132,14 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::post('/kirim', 'kirim')->name('kirim');
         });
 
-        // Plans
-        Route::get('/plans',           [MembershipPlanController::class, 'index'])->name('plans.index');
-        Route::post('/plans',          [MembershipPlanController::class, 'store'])->name('plans.store');
-        Route::put('/plans/{plan}',    [MembershipPlanController::class, 'update'])->name('plans.update');
-        Route::delete('/plans/{plan}', [MembershipPlanController::class, 'destroy'])->name('plans.destroy');
+        // Plans (Membership & Personal Trainer)
+        Route::get('/plans',                    [MembershipPlanController::class, 'index'])->name('plans.index');
+        Route::post('/plans',                   [MembershipPlanController::class, 'store'])->name('plans.store');
+        Route::put('/plans/{plan}',             [MembershipPlanController::class, 'update'])->name('plans.update');
+        Route::delete('/plans/{plan}',          [MembershipPlanController::class, 'destroy'])->name('plans.destroy');
+        Route::post('/plans/trainers',          [MembershipPlanController::class, 'storeTrainer'])->name('plans.trainers.store');
+        Route::put('/plans/trainers/{trainer}', [MembershipPlanController::class, 'updateTrainer'])->name('plans.trainers.update');
+        Route::delete('/plans/trainers/{trainer}', [MembershipPlanController::class, 'destroyTrainer'])->name('plans.trainers.destroy');
 
         // Member Analytics
         Route::get('/analytics', [MemberAnalyticsController::class, 'index'])->name('analytics.index');

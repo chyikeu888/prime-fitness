@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Member;
 use App\Models\MembershipPlan;
 use App\Models\Payment;
+use App\Models\PersonalTrainer;
 use App\Services\GoogleSheetsService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -30,7 +31,7 @@ class MemberController extends Controller
             }
         }
 
-        $member->load('plan');
+        $member->load(['plan', 'personalTrainer']);
         $member->updateMembershipStatus();
 
         $muscle    = $request->query('muscle', 'Chest');
@@ -155,12 +156,13 @@ class MemberController extends Controller
     public function payments(Request $request)
     {
         $member = Auth::guard('member')->user();
-        $member->load('plan');
+        $member->load(['plan', 'personalTrainer']);
         $member->updateMembershipStatus();
 
         $plans = MembershipPlan::active()->orderBy('duration_months')->get();
+        $trainers = PersonalTrainer::active()->get();
         $payments = $member->payments()
-            ->with('plan')
+            ->with(['plan', 'personalTrainer'])
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->get();
@@ -173,6 +175,13 @@ class MemberController extends Controller
             ?? ($member->plan_id ? $plans->firstWhere('id', $member->plan_id) : null)
             ?? $plans->first();
 
+        $selectedPtSelection = 'none';
+        if ($pendingPayment?->personal_trainer_id && $pendingPayment->pt_sessions) {
+            $selectedPtSelection = $pendingPayment->personal_trainer_id . ':' . $pendingPayment->pt_sessions;
+        } elseif (!$pendingPayment && $member->personal_trainer_id && $member->pt_sessions) {
+            $selectedPtSelection = $member->personal_trainer_id . ':' . $member->pt_sessions;
+        }
+
         $periodStart = ($member->end_date && $member->end_date->isFuture())
             ? $member->end_date->copy()->startOfDay()
             : today();
@@ -182,9 +191,11 @@ class MemberController extends Controller
         return view('member.payments', compact(
             'member',
             'plans',
+            'trainers',
             'payments',
             'pendingPayment',
             'selectedPlan',
+            'selectedPtSelection',
             'periodStart',
             'registrationFee'
         ));
@@ -200,8 +211,9 @@ class MemberController extends Controller
         }
 
         $validated = $request->validate([
-            'plan_id' => 'required|exists:membership_plans,id',
-            'method'  => 'required|in:cash,qris',
+            'plan_id'      => 'required|exists:membership_plans,id',
+            'pt_selection' => 'nullable|string',
+            'method'       => 'required|in:cash,qris',
         ], [
             'plan_id.required' => 'Pilih paket membership terlebih dahulu.',
             'plan_id.exists'   => 'Paket membership tidak ditemukan.',
@@ -210,9 +222,12 @@ class MemberController extends Controller
         ]);
 
         $plan = MembershipPlan::active()->findOrFail($validated['plan_id']);
+        $pt = PersonalTrainer::parseSelection($validated['pt_selection'] ?? 'none');
+
         $packageAmount = $member->category === 'student' ? $plan->student_price : $plan->general_price;
         $registrationFee = $member->shouldPayRegistrationFee() ? Member::REGISTRATION_FEE : 0;
-        $amount = $packageAmount + $registrationFee;
+        $ptAmount = $pt['price'];
+        $amount = $packageAmount + $registrationFee + $ptAmount;
         $method = $validated['method'];
 
         $periodStart = ($member->end_date && $member->end_date->isFuture())
@@ -221,17 +236,21 @@ class MemberController extends Controller
         $periodEnd = $periodStart->copy()->addMonths($plan->duration_months);
 
         Payment::create([
-            'reference'        => Payment::generateReference(),
-            'member_id'        => $member->id,
-            'plan_id'          => $plan->id,
-            'package_amount'   => $packageAmount,
-            'registration_fee' => $registrationFee,
-            'amount'           => $amount,
-            'status'           => 'pending',
-            'method'           => $method,
-            'paid_at'          => null,
-            'period_start'     => $periodStart->toDateString(),
-            'period_end'       => $periodEnd->toDateString(),
+            'reference'           => Payment::generateReference(),
+            'member_id'           => $member->id,
+            'plan_id'             => $plan->id,
+            'personal_trainer_id' => $pt['trainer_id'],
+            'pt_sessions'         => $pt['sessions'],
+            'pt_bonus_sessions'   => $pt['bonus_sessions'],
+            'package_amount'      => $packageAmount,
+            'registration_fee'    => $registrationFee,
+            'pt_amount'           => $ptAmount,
+            'amount'              => $amount,
+            'status'              => 'pending',
+            'method'              => $method,
+            'paid_at'             => null,
+            'period_start'        => $periodStart->toDateString(),
+            'period_end'          => $periodEnd->toDateString(),
         ]);
 
         $successMessage = $method === 'cash'
@@ -261,7 +280,7 @@ class MemberController extends Controller
             ]);
         }
 
-        $payment->loadMissing('plan');
+        $payment->loadMissing(['plan', 'personalTrainer']);
 
         if ($payment->method === 'qris') {
             return redirect()->route('member.payments')
@@ -289,10 +308,16 @@ class MemberController extends Controller
 
     private function buildQrisSuccessPayload(Payment $payment, $member, $plan = null): array
     {
+        $planLabel = $plan?->name ?? ($member->plan?->name ?? 'Membership');
+        if ($payment->personalTrainer) {
+            $sesiLabel = PersonalTrainer::formatSessionLabel($payment->pt_sessions, (int) $payment->pt_bonus_sessions);
+            $planLabel .= ' + PT ' . $payment->personalTrainer->name . ($sesiLabel ? " ({$sesiLabel})" : '');
+        }
+
         return [
             'reference' => $payment->reference,
             'member'    => $member->full_name,
-            'plan'      => $plan?->name ?? ($member->plan?->name ?? 'Membership'),
+            'plan'      => $planLabel,
             'amount'    => 'Rp' . number_format($payment->amount, 0, ',', '.'),
         ];
     }

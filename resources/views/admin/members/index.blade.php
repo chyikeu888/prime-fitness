@@ -66,7 +66,14 @@
                     <div>{{ $m->phone }}</div>
                     <div style="font-size:10px;">{{ $m->email }}</div>
                 </td>
-                <td>{{ $m->plan?->name ?? '—' }}</td>
+                <td>
+                    <div>{{ $m->plan?->name ?? '—' }}</div>
+                    @if($m->personalTrainer)
+                    <div style="font-size:10px;color:{{ $m->is_pt_ended ? '#fbbf24' : 'var(--cyan)' }};margin-top:2px;font-weight:{{ $m->is_pt_ended ? '700' : '500' }};">
+                        PT: {{ strtoupper($m->personalTrainer->short_name) }} — {{ $m->is_pt_ended ? 'Pertemuan sesi berakhir (' . $m->pt_sessions_completed . '/' . $m->pt_total_sessions . ')' : 'Sisa ' . $m->pt_remaining_sessions . 'x (' . $m->pt_sessions_completed . '/' . $m->pt_total_sessions . ' selesai)' }}
+                    </div>
+                    @endif
+                </td>
                 <td><span style="font-size:10px;">{{ $m->category_label }}</span></td>
                 <td><span class="badge badge-{{ $m->status }}">{{ $m->status_label }}</span></td>
                 <td><span class="badge badge-{{ $m->payment_status }}">{{ $m->payment_status === 'paid' ? 'Lunas' : 'Belum Bayar' }}</span></td>

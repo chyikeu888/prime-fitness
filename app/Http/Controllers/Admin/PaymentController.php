@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Member;
 use App\Models\MembershipPlan;
 use App\Models\Payment;
+use App\Models\PersonalTrainer;
 use App\Services\GoogleSheetsService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -16,7 +17,7 @@ class PaymentController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Payment::with(['member', 'plan'])
+        $query = Payment::with(['member', 'plan', 'personalTrainer'])
             ->whereHas('member')
             ->orderByRaw("CASE WHEN status = 'pending' THEN 0 ELSE 1 END ASC")
             ->orderByDesc('created_at')
@@ -40,11 +41,12 @@ class PaymentController extends Controller
 
     public function create(Request $request)
     {
-        $members = Member::orderBy('full_name')->get();
-        $plans   = MembershipPlan::active()->orderBy('duration_months')->get();
+        $members  = Member::orderBy('full_name')->get();
+        $plans    = MembershipPlan::active()->orderBy('duration_months')->get();
+        $trainers = PersonalTrainer::active()->get();
         $memberId = $request->query('member_id');
-        $preselectedMember = $memberId ? Member::with('plan')->find($memberId) : null;
-        return view('admin.payments.create', compact('members', 'plans', 'preselectedMember'));
+        $preselectedMember = $memberId ? Member::with(['plan', 'personalTrainer'])->find($memberId) : null;
+        return view('admin.payments.create', compact('members', 'plans', 'trainers', 'preselectedMember'));
     }
 
     public function store(Request $request)
@@ -52,6 +54,7 @@ class PaymentController extends Controller
         $data = $request->validate([
             'member_id'      => 'required|exists:members,id',
             'plan_id'        => 'nullable|exists:membership_plans,id',
+            'pt_selection'   => 'nullable|string',
             'package_amount' => 'nullable|integer|min:0',
             'amount'         => 'required|integer|min:1',
             'status'         => 'required|in:paid,pending,cancelled',
@@ -61,29 +64,37 @@ class PaymentController extends Controller
             'period_end'     => 'required|date|after:period_start',
         ]);
 
-        $payment = DB::transaction(function () use ($data) {
+        $pt = PersonalTrainer::parseSelection($data['pt_selection'] ?? 'none');
+        unset($data['pt_selection']);
+
+        $payment = DB::transaction(function () use ($data, $pt) {
             $member = Member::findOrFail($data['member_id']);
             $registrationFee = $member->shouldPayRegistrationFee() ? Member::REGISTRATION_FEE : 0;
+            $ptAmount = $pt['price'];
 
             if (!empty($data['plan_id'])) {
                 $plan = MembershipPlan::find($data['plan_id']);
                 $packageAmount = $plan
                     ? ($member->category === 'student' ? $plan->student_price : $plan->general_price)
-                    : ($data['package_amount'] ?? max(0, $data['amount'] - $registrationFee));
-                $totalAmount = $packageAmount + $registrationFee;
+                    : ($data['package_amount'] ?? max(0, $data['amount'] - $registrationFee - $ptAmount));
+                $totalAmount = $packageAmount + $registrationFee + $ptAmount;
             } else {
-                $packageAmount = $data['package_amount'] ?? max(0, $data['amount'] - $registrationFee);
+                $packageAmount = $data['package_amount'] ?? max(0, $data['amount'] - $registrationFee - $ptAmount);
                 $totalAmount = $data['amount'];
-                if ($registrationFee > 0 && $totalAmount < $registrationFee) {
-                    $totalAmount = $packageAmount + $registrationFee;
+                if ($totalAmount < ($registrationFee + $ptAmount)) {
+                    $totalAmount = $packageAmount + $registrationFee + $ptAmount;
                 }
             }
 
             $payment = Payment::create(array_merge($data, [
-                'reference'        => Payment::generateReference(),
-                'package_amount'   => $packageAmount,
-                'registration_fee' => $registrationFee,
-                'amount'           => $totalAmount,
+                'reference'           => Payment::generateReference(),
+                'personal_trainer_id' => $pt['trainer_id'],
+                'pt_sessions'         => $pt['sessions'],
+                'pt_bonus_sessions'   => $pt['bonus_sessions'],
+                'package_amount'      => $packageAmount,
+                'registration_fee'    => $registrationFee,
+                'pt_amount'           => $ptAmount,
+                'amount'              => $totalAmount,
             ]));
 
             if ($data['status'] === 'paid') {
@@ -189,6 +200,19 @@ class PaymentController extends Controller
 
         if ($payment->plan_id) {
             $member->plan_id = $payment->plan_id;
+        }
+
+        if ($payment->personal_trainer_id) {
+            $member->personal_trainer_id = $payment->personal_trainer_id;
+            $member->pt_sessions = $payment->pt_sessions;
+            $member->pt_bonus_sessions = (int) $payment->pt_bonus_sessions;
+            $member->pt_sessions_used = 0;
+        } elseif ($payment->plan_id !== null) {
+            // Pembayaran paket baru tanpa PT ("Tidak Memakai PT")
+            $member->personal_trainer_id = null;
+            $member->pt_sessions = null;
+            $member->pt_bonus_sessions = 0;
+            $member->pt_sessions_used = 0;
         }
 
         if ($payment->registration_fee > 0 || $member->shouldPayRegistrationFee()) {

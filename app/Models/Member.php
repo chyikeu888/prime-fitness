@@ -27,6 +27,10 @@ class Member extends Authenticatable
         'password',
         'category',
         'plan_id',
+        'personal_trainer_id',
+        'pt_sessions',
+        'pt_bonus_sessions',
+        'pt_sessions_used',
         'start_date',
         'end_date',
         'status',
@@ -61,6 +65,9 @@ class Member extends Authenticatable
         'requires_registration_fee' => 'boolean',
         'registration_fee_paid_at' => 'datetime',
         'archived_at' => 'datetime',
+        'pt_sessions' => 'integer',
+        'pt_bonus_sessions' => 'integer',
+        'pt_sessions_used' => 'integer',
     ];
 
     protected static function booted(): void
@@ -251,6 +258,129 @@ class Member extends Authenticatable
     public function plan(): BelongsTo
     {
         return $this->belongsTo(MembershipPlan::class, 'plan_id');
+    }
+
+    public function personalTrainer(): BelongsTo
+    {
+        return $this->belongsTo(PersonalTrainer::class, 'personal_trainer_id');
+    }
+
+    public function getUsingPtLabelAttribute(): ?string
+    {
+        if (!$this->personalTrainer) {
+            return null;
+        }
+
+        return 'USING PT "' . strtoupper($this->personalTrainer->short_name) . '"';
+    }
+
+    public function getPtSessionLabelAttribute(): string
+    {
+        return PersonalTrainer::formatSessionLabel($this->pt_sessions, (int) $this->pt_bonus_sessions);
+    }
+
+    public function ptSessionLogs(): HasMany
+    {
+        return $this->hasMany(PtSessionLog::class)->orderByDesc('completed_at')->orderByDesc('id');
+    }
+
+    public function getPtTotalSessionsAttribute(): int
+    {
+        if (!$this->personalTrainer || !$this->pt_sessions) {
+            return 0;
+        }
+
+        return max(0, (int) $this->pt_sessions + (int) ($this->pt_bonus_sessions ?? 0));
+    }
+
+    public function getPtSessionsCompletedAttribute(): int
+    {
+        $total = $this->pt_total_sessions;
+        if ($total === 0) {
+            return 0;
+        }
+
+        return min($total, max(0, (int) ($this->pt_sessions_used ?? 0)));
+    }
+
+    public function getPtRemainingSessionsAttribute(): int
+    {
+        return max(0, $this->pt_total_sessions - $this->pt_sessions_completed);
+    }
+
+    public function getIsPtEndedAttribute(): bool
+    {
+        return $this->personalTrainer !== null
+            && $this->pt_total_sessions > 0
+            && $this->pt_remaining_sessions === 0;
+    }
+
+    public function getPtSessionStatusTextAttribute(): string
+    {
+        if (!$this->personalTrainer || $this->pt_total_sessions === 0) {
+            return '';
+        }
+
+        if ($this->is_pt_ended) {
+            return 'Pertemuan sesi berakhir';
+        }
+
+        return "Sisa {$this->pt_remaining_sessions}x sesi ({$this->pt_sessions_completed}/{$this->pt_total_sessions} selesai)";
+    }
+
+    public function recordPtSessionCompleted(?string $notes = null): ?PtSessionLog
+    {
+        return DB::transaction(function () use ($notes) {
+            $fresh = static::withoutGlobalScope('not_archived')
+                ->with('personalTrainer')
+                ->when(DB::connection()->getDriverName() !== 'sqlite', fn ($q) => $q->lockForUpdate())
+                ->find($this->id);
+
+            if (!$fresh || !$fresh->personalTrainer || $fresh->pt_remaining_sessions <= 0) {
+                return null;
+            }
+
+            $nextUsed = $fresh->pt_sessions_completed + 1;
+            $fresh->forceFill(['pt_sessions_used' => $nextUsed])->save();
+
+            $log = $fresh->ptSessionLogs()->create([
+                'personal_trainer_id' => $fresh->personal_trainer_id,
+                'session_number'      => $nextUsed,
+                'completed_at'        => now(),
+                'notes'               => $notes ? trim($notes) : null,
+            ]);
+
+            $this->forceFill(['pt_sessions_used' => $nextUsed]);
+            $this->unsetRelation('ptSessionLogs');
+
+            return $log;
+        });
+    }
+
+    public function undoLastPtSession(): bool
+    {
+        return DB::transaction(function () {
+            $fresh = static::withoutGlobalScope('not_archived')
+                ->when(DB::connection()->getDriverName() !== 'sqlite', fn ($q) => $q->lockForUpdate())
+                ->find($this->id);
+
+            if (!$fresh || (int) ($fresh->pt_sessions_used ?? 0) <= 0) {
+                return false;
+            }
+
+            $latestLog = $fresh->ptSessionLogs()->first();
+            if ($latestLog) {
+                $latestLog->delete();
+            }
+
+            $nextUsed = max(0, (int) $fresh->pt_sessions_used - 1);
+            $fresh->forceFill(['pt_sessions_used' => $nextUsed])->save();
+
+            $this->forceFill(['pt_sessions_used' => $nextUsed]);
+            $this->unsetRelation('ptSessionLogs');
+
+            return true;
+        });
     }
 
     public function payments(): HasMany

@@ -12,8 +12,12 @@ class Payment extends Model
         'reference',
         'member_id',
         'plan_id',
+        'personal_trainer_id',
+        'pt_sessions',
+        'pt_bonus_sessions',
         'package_amount',
         'registration_fee',
+        'pt_amount',
         'amount',
         'status',
         'method',
@@ -33,6 +37,9 @@ class Payment extends Model
         'member_confirmed_at' => 'datetime',
         'package_amount' => 'integer',
         'registration_fee' => 'integer',
+        'pt_sessions' => 'integer',
+        'pt_bonus_sessions' => 'integer',
+        'pt_amount' => 'integer',
         'amount' => 'integer',
     ];
 
@@ -46,6 +53,11 @@ class Payment extends Model
         return $this->belongsTo(MembershipPlan::class, 'plan_id');
     }
 
+    public function personalTrainer(): BelongsTo
+    {
+        return $this->belongsTo(PersonalTrainer::class, 'personal_trainer_id');
+    }
+
     public function getAmountFormattedAttribute(): string
     {
         return 'Rp ' . number_format($this->amount, 0, ',', '.');
@@ -53,7 +65,7 @@ class Payment extends Model
 
     public function getEffectivePackageAmountAttribute(): int
     {
-        return $this->package_amount ?? max(0, (int) $this->amount - (int) $this->registration_fee);
+        return $this->package_amount ?? max(0, (int) $this->amount - (int) $this->registration_fee - (int) $this->pt_amount);
     }
 
     public function getStatusLabelAttribute(): string

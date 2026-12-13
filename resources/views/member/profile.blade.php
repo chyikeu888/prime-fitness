@@ -18,10 +18,7 @@
 
     {{-- Header --}}
     <header class="member-header">
-        <a href="{{ route('home') }}" class="brand">
-            <img src="{{ asset('images/logo.png') }}" alt="Prime Fitness">
-            <span>PRIME <small>FITNESS STUDIO</small></span>
-        </a>
+        @include('partials.brand-lockup')
         <nav>
             <a href="{{ route('member.dashboard') }}">Beranda</a>
             <a href="{{ route('member.payments') }}">Pembayaran</a>

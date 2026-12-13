@@ -55,6 +55,23 @@
             </select>
         </div>
         <div class="form-group">
+            <label>Personal Trainer (Opsional)</label>
+            <select name="pt_selection" class="form-control">
+                <option value="none" {{ old('pt_selection', 'none') === 'none' ? 'selected' : '' }}>Tidak Memakai PT</option>
+                @foreach($trainers as $trainer)
+                    @foreach(($trainer->session_packages ?? []) as $pkg)
+                        @php
+                            $ptVal = $trainer->id . ':' . $pkg['sessions'];
+                            $sesiLabel = \App\Models\PersonalTrainer::formatSessionLabel((int) $pkg['sessions'], (int) ($pkg['bonus_sessions'] ?? 0));
+                        @endphp
+                        <option value="{{ $ptVal }}" {{ old('pt_selection') === $ptVal ? 'selected' : '' }}>
+                            {{ $trainer->name }} — {{ $sesiLabel }} (Rp {{ number_format((int) $pkg['price'], 0, ',', '.') }})
+                        </option>
+                    @endforeach
+                @endforeach
+            </select>
+        </div>
+        <div class="form-group">
             <label>Tanggal Mulai Aktif *</label>
             <input type="date" name="start_date" class="form-control" value="{{ old('start_date', today()->toDateString()) }}" required>
         </div>

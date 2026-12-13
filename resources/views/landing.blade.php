@@ -6,10 +6,7 @@
 
 {{-- ══ HEADER ══ --}}
 <header class="site-header">
-    <a href="{{ route('home') }}" class="brand" aria-label="Prime Fitness Studio">
-        <img src="{{ asset('images/logo.png') }}" alt="Prime Fitness">
-        <span>PRIME <small>FITNESS STUDIO</small></span>
-    </a>
+    @include('partials.brand-lockup')
     <nav>
         <button onclick="document.getElementById('fasilitas').scrollIntoView({behavior:'smooth'})">Fasilitas</button>
         <button onclick="document.getElementById('paket').scrollIntoView({behavior:'smooth'})">Paket</button>
@@ -347,10 +344,7 @@
     <div class="container">
         <div class="footer-grid">
             <div class="footer-brand">
-                <a href="{{ route('home') }}" class="brand">
-                    <img src="{{ asset('images/logo.png') }}" alt="Prime Fitness">
-                    <span>PRIME <small>FITNESS STUDIO</small></span>
-                </a>
+                @include('partials.brand-lockup')
                 <p>Gym yang serius untuk hasil yang nyata. Kami berkomitmen menyediakan fasilitas terbaik untuk mendukung perjalanan fitnesmu.</p>
                 <span>© {{ date('Y') }} Prime Fitness Studio. Semua hak dilindungi.</span>
             </div>

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Admin;
 use App\Models\Member;
 use App\Models\MembershipPlan;
+use App\Models\PersonalTrainer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
@@ -2662,5 +2663,373 @@ class PrimeFitnessTest extends TestCase
           ->assertSessionHas('success');
 
         $this->assertSame('member99@gmail.com', $sent[1]['email']);
+    }
+
+    public function test_personal_trainer_options_total_calculation_and_two_way_sync(): void
+    {
+        \Illuminate\Support\Facades\Cache::put('google_sheets_members_synced_recently', true, now()->addSeconds(30));
+
+        $admin = Admin::create([
+            'name' => 'Admin PT',
+            'email' => 'adminpt@example.com',
+            'password' => Hash::make('adminpass123'),
+        ]);
+
+        $plan = MembershipPlan::where('duration_months', 1)->firstOrFail();
+        $onoy = \App\Models\PersonalTrainer::where('slug', 'onoy')->firstOrFail();
+        $rinny = \App\Models\PersonalTrainer::where('slug', 'rinny')->firstOrFail();
+
+        $member = Member::create([
+            'member_code' => '9501',
+            'full_name' => 'Member PT Test',
+            'email' => 'memberpt@example.com',
+            'phone' => '081200009501',
+            'password' => Hash::make('secret1234'),
+            'plan_id' => $plan->id,
+            'category' => 'general',
+            'status' => 'pending',
+            'payment_status' => 'unpaid',
+            'requires_registration_fee' => false,
+        ]);
+
+        // 1. Halaman pembayaran tampil opsi "Tidak Memakai PT" serta 4 coach terpisah
+        $page = $this->actingAs($member, 'member')->get('/pembayaran');
+        $page->assertOk();
+        $page->assertSee('Tidak Memakai PT');
+        $page->assertSee('COACH RINNY');
+        $page->assertSee('COACH DONNI');
+        $page->assertSee('COACH WENDI');
+        $page->assertSee('COACH ONOY');
+        $page->assertSee('Rp 480.000');
+        $page->assertSee('Rp 1.200.000');
+        $page->assertSee('free 1 sesi');
+
+        // 2. Memilih "Tidak Memakai PT" tidak memungut biaya PT
+        $this->actingAs($member, 'member')->post('/pembayaran', [
+            'plan_id' => $plan->id,
+            'pt_selection' => 'none',
+            'method' => 'cash',
+        ])->assertRedirect('/pembayaran');
+
+        $noPtPayment = \App\Models\Payment::where('member_id', $member->id)->latest('id')->firstOrFail();
+        $this->assertNull($noPtPayment->personal_trainer_id);
+        $this->assertSame(0, $noPtPayment->pt_amount);
+        $this->assertSame($plan->general_price, $noPtPayment->amount);
+
+        // Batalkan tagihan tanpa PT untuk ganti ke membership + Coach Onoy 12x sesi
+        $this->actingAs($member, 'member')->post("/pembayaran/{$noPtPayment->id}/cancel")
+            ->assertRedirect('/pembayaran');
+
+        // 3. Memilih Membership + Coach Onoy 12x sesi -> harga ditotalin (160.000 + 1.200.000 = 1.360.000)
+        $this->actingAs($member, 'member')->post('/pembayaran', [
+            'plan_id' => $plan->id,
+            'pt_selection' => $onoy->id . ':12',
+            'method' => 'qris',
+        ])->assertRedirect('/pembayaran');
+
+        $ptPayment = \App\Models\Payment::where('member_id', $member->id)
+            ->where('status', 'pending')
+            ->firstOrFail();
+        $this->assertSame($onoy->id, $ptPayment->personal_trainer_id);
+        $this->assertSame(12, $ptPayment->pt_sessions);
+        $this->assertSame(1, $ptPayment->pt_bonus_sessions);
+        $this->assertSame(1200000, $ptPayment->pt_amount);
+        $this->assertSame($plan->general_price + 1200000, $ptPayment->amount);
+
+        // 4. Admin melihat tagihan PT dan konfirmasi lunas -> Beranda member menampilkan USING PT "ONOY"
+        $this->actingAs($admin, 'admin')->get('/admin/payments')
+            ->assertOk()
+            ->assertSee('Coach Onoy')
+            ->assertSee('1.360.000');
+
+        $this->mock(\App\Services\GoogleSheetsService::class, function ($mock) {
+            $mock->shouldReceive('upsertMember')->twice();
+            $mock->shouldReceive('syncFromSheets')->andReturn(['created' => 0, 'updated' => 0, 'skipped' => 0, 'total_sheets' => 0]);
+        });
+
+        $this->actingAs($admin, 'admin')->patch("/admin/payments/{$ptPayment->id}/approve")
+            ->assertSessionHas('success');
+
+        $member->refresh();
+        $this->assertSame($onoy->id, $member->personal_trainer_id);
+        $this->assertSame(12, $member->pt_sessions);
+        $this->assertSame(1, $member->pt_bonus_sessions);
+
+        $dashboard = $this->actingAs($member, 'member')->get('/dashboard');
+        $dashboard->assertOk();
+        $dashboard->assertSee('USING PT &quot;ONOY&quot;', false);
+        $dashboard->assertSee('Coach Onoy');
+        $dashboard->assertSee('12x sesi (+free 1 sesi)');
+
+        // 5. Dua arah Admin -> Member: Admin ubah PT ke Coach Rinny 6x sesi -> beranda member ikut berubah
+        $this->actingAs($admin, 'admin')->put("/admin/members/{$member->id}", [
+            'full_name' => $member->full_name,
+            'phone' => $member->phone,
+            'email' => $member->email,
+            'category' => $member->category,
+            'plan_id' => $plan->id,
+            'pt_selection' => $rinny->id . ':6',
+            'start_date' => $member->start_date->toDateString(),
+            'end_date' => $member->end_date->toDateString(),
+            'status' => 'active',
+            'payment_status' => 'paid',
+        ])->assertRedirect(route('admin.members.show', $member));
+
+        $dashboardAfter = $this->actingAs($member->fresh(), 'member')->get('/dashboard');
+        $dashboardAfter->assertOk();
+        $dashboardAfter->assertSee('USING PT &quot;RINNY&quot;', false);
+        $dashboardAfter->assertSee('Coach Rinny');
+        $dashboardAfter->assertSee('6x sesi');
+    }
+
+    public function test_admin_plans_manages_membership_and_pt_packages_with_two_way_sync(): void
+    {
+        $this->mock(\App\Services\GoogleSheetsService::class, function ($mock) {
+            $mock->shouldReceive('syncFromSheets')->andReturn(['created' => 0, 'updated' => 0, 'skipped' => 0, 'total_sheets' => 0]);
+        });
+
+        $admin = Admin::create([
+            'name' => 'Admin Kelola Paket',
+            'email' => 'adminpaket@example.com',
+            'password' => Hash::make('secret123'),
+        ]);
+
+        $plan = MembershipPlan::where('is_active', true)->firstOrFail();
+
+        // 1. Halaman Kelola Paket menampilkan 2 tab: Paket Membership & Paket Personal Trainer
+        $plansPage = $this->actingAs($admin, 'admin')->get('/admin/plans?tab=pt');
+        $plansPage->assertOk();
+        $plansPage->assertSee('Paket Membership');
+        $plansPage->assertSee('Paket Personal Trainer');
+        $plansPage->assertSee('Coach Rinny');
+        $plansPage->assertSee('Coach Donni');
+        $plansPage->assertSee('Coach Wendi');
+        $plansPage->assertSee('Coach Onoy');
+
+        // 2. Admin tambah Paket Personal Trainer baru -> otomatis muncul di halaman Pembayaran Member
+        $createResponse = $this->actingAs($admin, 'admin')->post('/admin/plans/trainers', [
+            'name' => 'Coach Budi',
+            'short_name' => 'BUDI',
+            'subtitle' => 'Strength & Conditioning',
+            'specialties_text' => "Strength training\nMobility",
+            'is_certified' => '1',
+            'is_active' => '1',
+            'packages' => [
+                ['sessions' => 6, 'bonus_sessions' => 0, 'price' => 500000],
+                ['sessions' => 10, 'bonus_sessions' => 1, 'price' => 850000],
+            ],
+        ]);
+        $createResponse->assertRedirect('/admin/plans?tab=pt');
+
+        $trainer = PersonalTrainer::where('short_name', 'BUDI')->firstOrFail();
+        $this->assertSame('Coach Budi', $trainer->name);
+        $this->assertTrue((bool) $trainer->is_certified);
+        $this->assertCount(2, $trainer->session_packages);
+
+        $member = Member::create([
+            'member_code' => 'PRM-2026-PTADMIN',
+            'full_name' => 'Member Test PT Admin',
+            'phone' => '081234567892',
+            'email' => 'memberptadmin@example.com',
+            'category' => 'umum',
+            'plan_id' => $plan->id,
+            'start_date' => now()->toDateString(),
+            'end_date' => now()->addDays(30)->toDateString(),
+            'status' => 'active',
+            'payment_status' => 'paid',
+            'password' => Hash::make('member123'),
+        ]);
+
+        $memberPaymentsPage = $this->actingAs($member, 'member')->get('/pembayaran');
+        $memberPaymentsPage->assertOk();
+        $memberPaymentsPage->assertSee('COACH BUDI');
+        $memberPaymentsPage->assertSee('Rp 500.000');
+
+        // 3. Admin edit harga & nama Paket PT + assign ke member -> perubahan sinkron dua arah ke Pembayaran & Beranda Member
+        $updateResponse = $this->actingAs($admin, 'admin')->put("/admin/plans/trainers/{$trainer->id}", [
+            'name' => 'Coach Budi Baru',
+            'short_name' => 'BUDIBARU',
+            'subtitle' => 'Certified Performance Coach',
+            'specialties_text' => "Hypertrophy\nFat loss",
+            'is_certified' => '1',
+            'is_active' => '1',
+            'packages' => [
+                ['sessions' => 6, 'bonus_sessions' => 0, 'price' => 525000],
+            ],
+        ]);
+        $updateResponse->assertRedirect('/admin/plans?tab=pt');
+
+        $memberPaymentsUpdated = $this->actingAs($member->fresh(), 'member')->get('/pembayaran');
+        $memberPaymentsUpdated->assertOk();
+        $memberPaymentsUpdated->assertSee('COACH BUDI BARU');
+        $memberPaymentsUpdated->assertSee('Rp 525.000');
+
+        $member->update([
+            'personal_trainer_id' => $trainer->id,
+            'pt_sessions' => 6,
+            'pt_bonus_sessions' => 0,
+            'pt_amount' => 525000,
+        ]);
+
+        $memberDashboard = $this->actingAs($member->fresh(), 'member')->get('/dashboard');
+        $memberDashboard->assertOk();
+        $memberDashboard->assertSee('USING PT &quot;BUDIBARU&quot;', false);
+        $memberDashboard->assertSee('Coach Budi Baru');
+
+        // 4. Paket PT yang sedang dipakai member tidak boleh dihapus; setelah dilepas baru bisa dihapus
+        $blockedDelete = $this->actingAs($admin, 'admin')->delete("/admin/plans/trainers/{$trainer->id}");
+        $blockedDelete->assertRedirect('/admin/plans?tab=pt');
+        $blockedDelete->assertSessionHas('error');
+        $this->assertDatabaseHas('personal_trainers', ['id' => $trainer->id]);
+
+        $member->update([
+            'personal_trainer_id' => null,
+            'pt_sessions' => null,
+            'pt_bonus_sessions' => 0,
+            'pt_amount' => 0,
+        ]);
+
+        $allowedDelete = $this->actingAs($admin, 'admin')->delete("/admin/plans/trainers/{$trainer->id}");
+        $allowedDelete->assertRedirect('/admin/plans?tab=pt');
+        $allowedDelete->assertSessionHas('success');
+        $this->assertDatabaseMissing('personal_trainers', ['id' => $trainer->id]);
+    }
+
+    public function test_asah_partner_logo_rendered_across_pages(): void
+    {
+        $this->mock(\App\Services\GoogleSheetsService::class, function ($mock) {
+            $mock->shouldReceive('syncFromSheets')->andReturn(['created' => 0, 'updated' => 0, 'skipped' => 0, 'total_sheets' => 0]);
+        });
+
+        $this->assertFileExists(public_path('images/asah-partner.png'));
+
+        $this->get('/')->assertOk()->assertSee('asah-partner.png');
+        $this->get('/login')->assertOk()->assertSee('asah-partner.png');
+        $this->get('/register')->assertOk()->assertSee('asah-partner.png');
+
+        $plan = MembershipPlan::where('is_active', true)->firstOrFail();
+        $member = Member::create([
+            'member_code' => 'PRM-2026-ASAH',
+            'full_name' => 'Member Logo Asah',
+            'phone' => '081234567893',
+            'email' => 'memberasah@example.com',
+            'category' => 'general',
+            'plan_id' => $plan->id,
+            'start_date' => now()->toDateString(),
+            'end_date' => now()->addDays(30)->toDateString(),
+            'status' => 'active',
+            'payment_status' => 'paid',
+            'password' => Hash::make('member123'),
+        ]);
+
+        $this->actingAs($member, 'member')->get('/dashboard')->assertOk()->assertSee('asah-partner.png');
+        $this->actingAs($member, 'member')->get('/pembayaran')->assertOk()->assertSee('asah-partner.png');
+        $this->actingAs($member, 'member')->get('/profile')->assertOk()->assertSee('asah-partner.png');
+
+        $admin = Admin::create([
+            'name' => 'Admin Logo Asah',
+            'email' => 'adminasah@example.com',
+            'password' => Hash::make('secret123'),
+        ]);
+
+        $this->actingAs($admin, 'admin')->get('/admin/dashboard')->assertOk()->assertSee('asah-partner.png');
+    }
+
+    public function test_pt_session_deduction_updates_member_display_and_ends_with_status_message(): void
+    {
+        $this->mock(\App\Services\GoogleSheetsService::class, function ($mock) {
+            $mock->shouldReceive('syncFromSheets')->andReturn(['created' => 0, 'updated' => 0, 'skipped' => 0, 'total_sheets' => 0]);
+        });
+
+        $admin = Admin::create([
+            'name' => 'Admin Sesi PT',
+            'email' => 'adminsesipt@example.com',
+            'password' => Hash::make('secret123'),
+        ]);
+
+        $plan = MembershipPlan::where('is_active', true)->firstOrFail();
+        $rinny = PersonalTrainer::where('slug', 'rinny')->firstOrFail();
+
+        $member = Member::create([
+            'member_code' => '9901',
+            'full_name' => 'Member Sesi PT',
+            'phone' => '081234567894',
+            'email' => 'membersesipt@example.com',
+            'category' => 'general',
+            'plan_id' => $plan->id,
+            'personal_trainer_id' => $rinny->id,
+            'pt_sessions' => 6,
+            'pt_bonus_sessions' => 0,
+            'pt_sessions_used' => 0,
+            'start_date' => now()->toDateString(),
+            'end_date' => now()->addDays(30)->toDateString(),
+            'status' => 'active',
+            'payment_status' => 'paid',
+            'password' => Hash::make('member123'),
+        ]);
+
+        // Awal: 6x sesi tersisa (0/6 selesai)
+        $this->actingAs($member, 'member')->get('/dashboard')
+            ->assertOk()
+            ->assertSee('USING PT &quot;RINNY&quot;', false)
+            ->assertSee('Sisa 6x sesi (0/6 selesai)');
+
+        // Admin catat 2 pertemuan PT selesai + 1 lewat check-in
+        $this->actingAs($admin, 'admin')->post("/admin/members/{$member->id}/pt-session", ['notes' => 'Upper body'])
+            ->assertSessionHas('success');
+        $this->actingAs($admin, 'admin')->post("/admin/members/{$member->id}/pt-session", ['notes' => 'Leg day'])
+            ->assertSessionHas('success');
+        $this->actingAs($admin, 'admin')->post('/admin/check-ins', [
+            'member_code' => '9901',
+            'complete_pt_session' => '1',
+        ])->assertSessionHas('success');
+
+        $member->refresh();
+        $this->assertSame(3, $member->pt_sessions_used);
+        $this->assertSame(3, $member->pt_remaining_sessions);
+        $this->assertDatabaseCount('pt_session_logs', 3);
+
+        // Tampilan member berkurang & admin bisa cek jumlah selesai + riwayat
+        $this->actingAs($member, 'member')->get('/dashboard')
+            ->assertOk()
+            ->assertSee('Sisa 3x sesi (3/6 selesai)');
+
+        $this->actingAs($admin, 'admin')->get("/admin/members/{$member->id}")
+            ->assertOk()
+            ->assertSee('Selesai 3x dari 6 sesi (Sisa 3x)')
+            ->assertSee('Pertemuan ke-3')
+            ->assertSee('Upper body');
+
+        $this->actingAs($admin, 'admin')->get('/admin/members')
+            ->assertOk()
+            ->assertSee('Sisa 3x (3/6 selesai)');
+
+        // Admin batalkan 1 pertemuan terakhir (undo) -> kembali ke 2 selesai, sisa 4
+        $this->actingAs($admin, 'admin')->delete("/admin/members/{$member->id}/pt-session")
+            ->assertSessionHas('success');
+        $this->assertSame(2, $member->fresh()->pt_sessions_used);
+
+        // Selesaikan sisa 4 pertemuan sampai habis
+        for ($i = 0; $i < 4; $i++) {
+            $this->actingAs($admin, 'admin')->post("/admin/members/{$member->id}/pt-session")
+                ->assertSessionHas('success');
+        }
+
+        $member->refresh();
+        $this->assertTrue($member->is_pt_ended);
+        $this->assertSame(0, $member->pt_remaining_sessions);
+
+        // Tampilan member & admin menampilkan "Pertemuan sesi berakhir"
+        $this->actingAs($member, 'member')->get('/dashboard')
+            ->assertOk()
+            ->assertSee('Pertemuan sesi berakhir');
+
+        $this->actingAs($admin, 'admin')->get("/admin/members/{$member->id}")
+            ->assertOk()
+            ->assertSee('Pertemuan sesi berakhir');
+
+        // Jika sudah habis, pengurangan tambahan ditolak dengan flash error
+        $this->actingAs($admin, 'admin')->post("/admin/members/{$member->id}/pt-session")
+            ->assertSessionHas('error');
     }
 }

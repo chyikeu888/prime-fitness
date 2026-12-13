@@ -46,15 +46,43 @@
             transform: translateX(-100%);
         }
         .admin-sidebar-brand {
-            padding: 22px 20px;
+            padding: 18px 20px;
             border-bottom: 1px solid var(--line);
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 10px;
+        }
+        .admin-sidebar-brand-main {
             display: flex;
             align-items: center;
             gap: 10px;
         }
-        .admin-sidebar-brand img { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; }
-        .admin-sidebar-brand span { font-family: var(--font-barlow); font-style: italic; font-weight: 900; font-size: 15px; line-height: 0.9; }
-        .admin-sidebar-brand small { display: block; color: var(--muted); font-family: var(--font-figtree); font-style: normal; font-size: 7px; letter-spacing: .2em; margin-top: 5px; }
+        .admin-sidebar-brand-main img { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; }
+        .admin-sidebar-brand-main span { font-family: var(--font-barlow); font-style: italic; font-weight: 900; font-size: 15px; line-height: 0.9; }
+        .admin-sidebar-brand-main small { display: block; color: var(--muted); font-family: var(--font-figtree); font-style: normal; font-size: 7px; letter-spacing: .2em; margin-top: 5px; }
+        .admin-sidebar-partner {
+            width: 100%;
+            padding-top: 8px;
+            border-top: 1px dashed rgba(159, 178, 189, 0.2);
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 4px;
+        }
+        .admin-sidebar-partner-label {
+            font-size: 8px;
+            text-transform: uppercase;
+            letter-spacing: .14em;
+            color: var(--muted);
+            font-weight: 700;
+        }
+        .admin-sidebar-partner img {
+            width: auto;
+            max-width: 100%;
+            height: 36px;
+            object-fit: contain;
+        }
         .admin-nav { padding: 14px 0; flex: 1; }
         .admin-nav-group { padding: 10px 20px 4px; color: #3d5060; font-size: 9px; font-weight: 800; letter-spacing: .18em; text-transform: uppercase; }
         .admin-nav a {
@@ -343,8 +371,14 @@
 <body>
 <aside class="admin-sidebar">
     <div class="admin-sidebar-brand">
-        <img src="{{ asset('images/logo.png') }}" alt="Prime Fitness">
-        <span>PRIME <small>FITNESS STUDIO</small></span>
+        <div class="admin-sidebar-brand-main">
+            <img src="{{ asset('images/logo.png') }}" alt="Prime Fitness">
+            <span>PRIME <small>FITNESS STUDIO</small></span>
+        </div>
+        <div class="admin-sidebar-partner">
+            <span class="admin-sidebar-partner-label">In collaboration with</span>
+            <img src="{{ asset('images/asah-partner.png') }}" alt="Asah led by Dicoding supported by GoTo">
+        </div>
     </div>
     <nav class="admin-nav">
         <div class="admin-nav-group">Utama</div>

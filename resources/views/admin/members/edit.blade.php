@@ -50,6 +50,31 @@
             </select>
         </div>
         <div class="form-group">
+            <label>Personal Trainer (Opsional)</label>
+            @php
+                $currentPtVal = old('pt_selection', ($member->personal_trainer_id && $member->pt_sessions) ? ($member->personal_trainer_id . ':' . $member->pt_sessions) : 'none');
+            @endphp
+            <select name="pt_selection" class="form-control">
+                <option value="none" {{ $currentPtVal === 'none' ? 'selected' : '' }}>Tidak Memakai PT</option>
+                @foreach($trainers as $trainer)
+                    @foreach(($trainer->session_packages ?? []) as $pkg)
+                        @php
+                            $ptVal = $trainer->id . ':' . $pkg['sessions'];
+                            $sesiLabel = \App\Models\PersonalTrainer::formatSessionLabel((int) $pkg['sessions'], (int) ($pkg['bonus_sessions'] ?? 0));
+                        @endphp
+                        <option value="{{ $ptVal }}" {{ $currentPtVal === $ptVal ? 'selected' : '' }}>
+                            {{ $trainer->name }} — {{ $sesiLabel }} (Rp {{ number_format((int) $pkg['price'], 0, ',', '.') }})
+                        </option>
+                    @endforeach
+                @endforeach
+            </select>
+        </div>
+        <div class="form-group">
+            <label>Sesi PT Sudah Selesai</label>
+            <input type="number" name="pt_sessions_used" min="0" class="form-control" value="{{ old('pt_sessions_used', (int) ($member->pt_sessions_used ?? 0)) }}">
+            <small style="color:var(--muted);font-size:10px;display:block;margin-top:4px;">Otomatis reset ke 0 jika mengganti Coach/Paket PT atau memilih Tidak Memakai PT.</small>
+        </div>
+        <div class="form-group">
             <label>Tanggal Mulai *</label>
             <input type="date" name="start_date" class="form-control" value="{{ old('start_date', $member->start_date?->toDateString()) }}" required>
         </div>

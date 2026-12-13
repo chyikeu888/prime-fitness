@@ -10,10 +10,7 @@
         <div class="login-tint"></div>
         <div class="login-visual-content">
             <div>
-                <a href="{{ route('home') }}" class="brand">
-                    <img src="{{ asset('images/logo.png') }}" alt="Prime Fitness">
-                    <span class="text-white">PRIME <small>FITNESS STUDIO</small></span>
-                </a>
+                @include('partials.brand-lockup', ['textClass' => 'text-white'])
             </div>
             <div>
                 <h1>AKTIVASI<br><span>MEMBER</span><br>LAMA</h1>

@@ -20,6 +20,8 @@
             @foreach([
                 ['Kategori', $member->category_label],
                 ['Paket', $member->plan?->name ?? '—'],
+                ['Personal Trainer', $member->personalTrainer ? ($member->personalTrainer->name . ($member->pt_sessions ? ' • ' . $member->pt_session_label : '')) : 'Tidak Memakai PT'],
+                ['Progres Sesi PT', $member->personalTrainer && $member->pt_total_sessions > 0 ? ($member->is_pt_ended ? 'Pertemuan sesi berakhir (' . $member->pt_sessions_completed . '/' . $member->pt_total_sessions . ' selesai)' : 'Selesai ' . $member->pt_sessions_completed . 'x dari ' . $member->pt_total_sessions . ' sesi (Sisa ' . $member->pt_remaining_sessions . 'x)') : '—'],
                 ['Mulai Aktif', $member->start_date?->format('d M Y') ?? '—'],
                 ['Berakhir', $member->end_date?->format('d M Y') ?? '—'],
                 ['Sisa Hari', $member->days_remaining . ' hari'],
@@ -55,8 +57,58 @@
                     </div>
                     <button type="submit" class="btn btn-cyan">Check-in</button>
                 </div>
+                @if($member->personalTrainer && !$member->is_pt_ended && $member->pt_total_sessions > 0)
+                <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:11px;color:var(--muted);cursor:pointer;">
+                    <input type="checkbox" name="complete_pt_session" value="1">
+                    Sekalian catat 1 pertemuan PT selesai (sisa {{ $member->pt_remaining_sessions }}x)
+                </label>
+                @endif
             </form>
         </div>
+
+        @if($member->personalTrainer && $member->pt_total_sessions > 0)
+        <div style="background:var(--card);border:1px solid {{ $member->is_pt_ended ? 'rgba(245,158,11,0.45)' : 'rgba(41,194,236,0.35)' }};padding:22px;margin-bottom:16px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;">
+                <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;">Sesi Personal Trainer ({{ $member->personalTrainer->name }})</div>
+                <span style="font-size:11px;font-weight:800;color:{{ $member->is_pt_ended ? '#fbbf24' : 'var(--cyan)' }};">
+                    {{ $member->is_pt_ended ? 'Pertemuan sesi berakhir' : 'Sisa ' . $member->pt_remaining_sessions . 'x' }}
+                </span>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px;">
+                <div style="background:var(--bg-2);border:1px solid var(--line);padding:10px;text-align:center;">
+                    <div style="font-size:9px;color:var(--muted);text-transform:uppercase;">Sudah Selesai</div>
+                    <div style="font-size:18px;font-weight:800;color:var(--cyan);margin-top:2px;">{{ $member->pt_sessions_completed }}x</div>
+                </div>
+                <div style="background:var(--bg-2);border:1px solid var(--line);padding:10px;text-align:center;">
+                    <div style="font-size:9px;color:var(--muted);text-transform:uppercase;">Sisa Sesi</div>
+                    <div style="font-size:18px;font-weight:800;color:{{ $member->is_pt_ended ? '#fbbf24' : 'var(--text)' }};margin-top:2px;">{{ $member->pt_remaining_sessions }}x</div>
+                </div>
+                <div style="background:var(--bg-2);border:1px solid var(--line);padding:10px;text-align:center;">
+                    <div style="font-size:9px;color:var(--muted);text-transform:uppercase;">Total Paket</div>
+                    <div style="font-size:18px;font-weight:800;margin-top:2px;">{{ $member->pt_total_sessions }}x</div>
+                </div>
+            </div>
+
+            @if(!$member->is_pt_ended)
+            <form method="POST" action="{{ route('admin.members.pt-session.complete', $member) }}" style="display:flex;gap:8px;margin-bottom:10px;">
+                @csrf
+                <input type="text" name="notes" class="form-control" placeholder="Catatan latihan (opsional)..." style="flex:1;padding:9px 12px;font-size:12px;">
+                <button type="submit" class="btn btn-cyan">Selesai 1 Pertemuan (-1 Sesi)</button>
+            </form>
+            @else
+            <div style="padding:10px 12px;background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.35);color:#fbbf24;font-size:12px;font-weight:700;margin-bottom:10px;text-align:center;">
+                Pertemuan sesi berakhir — seluruh {{ $member->pt_total_sessions }} sesi PT telah selesai.
+            </div>
+            @endif
+
+            @if($member->pt_sessions_completed > 0)
+            <form method="POST" action="{{ route('admin.members.pt-session.undo', $member) }}" onsubmit="return confirm('Batalkan catatan pertemuan PT terakhir?')">
+                @csrf @method('DELETE')
+                <button type="submit" class="btn btn-outline btn-sm" style="width:100%;justify-content:center;">↩ Batalkan 1 Pertemuan Terakhir</button>
+            </form>
+            @endif
+        </div>
+        @endif
 
         <div style="background:var(--card);border:1px solid var(--line);padding:22px;margin-bottom:16px;">
             <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;margin-bottom:14px;">Bayar / Perpanjang</div>
@@ -73,6 +125,34 @@
         </div>
     </div>
 </div>
+
+{{-- PT Session History --}}
+@if($member->personalTrainer || $member->ptSessionLogs->isNotEmpty())
+<div style="margin-bottom:24px;">
+    <div class="admin-section-header">
+        <h2>Riwayat Pertemuan Personal Trainer</h2>
+    </div>
+    <div class="admin-table-wrap">
+        <table>
+            <thead>
+                <tr><th>Pertemuan</th><th>Coach</th><th>Waktu Selesai</th><th>Catatan</th></tr>
+            </thead>
+            <tbody>
+                @forelse($member->ptSessionLogs as $log)
+                <tr>
+                    <td style="font-weight:700;color:var(--cyan);">Pertemuan ke-{{ $log->session_number }}</td>
+                    <td>{{ $log->personalTrainer?->name ?? $member->personalTrainer?->name ?? '—' }}</td>
+                    <td style="color:var(--muted);">{{ $log->completed_at->format('d M Y, H:i') }}</td>
+                    <td style="color:var(--muted);">{{ $log->notes ?? '—' }}</td>
+                </tr>
+                @empty
+                <tr><td colspan="4" style="text-align:center;color:var(--muted);padding:26px;">Belum ada pertemuan PT yang dicatat selesai.</td></tr>
+                @endforelse
+            </tbody>
+        </table>
+    </div>
+</div>
+@endif
 
 {{-- Check-in History --}}
 <div style="margin-bottom:24px;">
@@ -115,8 +195,12 @@
                     <td style="font-family:monospace;font-size:11px;">{{ $pay->reference }}</td>
                     <td style="color:var(--cyan);font-weight:700;">
                         {{ $pay->amount_formatted }}
-                        @if($pay->registration_fee > 0)
-                        <div style="font-size:9px;color:var(--muted);font-weight:500;">Paket Rp {{ number_format($pay->effective_package_amount, 0, ',', '.') }} + Daftar Rp {{ number_format($pay->registration_fee, 0, ',', '.') }}</div>
+                        @if($pay->registration_fee > 0 || $pay->pt_amount > 0)
+                        <div style="font-size:9px;color:var(--muted);font-weight:500;">
+                            Paket Rp {{ number_format($pay->effective_package_amount, 0, ',', '.') }}
+                            @if($pay->pt_amount > 0) + PT ({{ $pay->personalTrainer?->short_name ?? 'PT' }} {{ $pay->pt_sessions }}x) Rp {{ number_format($pay->pt_amount, 0, ',', '.') }} @endif
+                            @if($pay->registration_fee > 0) + Daftar Rp {{ number_format($pay->registration_fee, 0, ',', '.') }} @endif
+                        </div>
                         @endif
                     </td>
                     <td><span class="badge badge-{{ $pay->method }}">{{ $pay->method_label }}</span></td>

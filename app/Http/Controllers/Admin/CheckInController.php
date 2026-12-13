@@ -81,9 +81,21 @@ class CheckInController extends Controller
             'notes'         => $isQrScan ? 'QR Scan' : null,
         ]);
 
+        $member->load('personalTrainer');
+        $ptNotice = '';
+        if ($request->boolean('complete_pt_session') && $member->personalTrainer && $member->pt_remaining_sessions > 0) {
+            $log = $member->recordPtSessionCompleted($isQrScan ? 'QR Scan' : 'Check-in');
+            if ($log) {
+                $member->refresh()->load('personalTrainer');
+                $ptNotice = " | PT {$member->personalTrainer->short_name} pertemuan ke-{$log->session_number}: {$member->pt_session_status_text}";
+            }
+        } elseif ($member->personalTrainer && $member->pt_total_sessions > 0) {
+            $ptNotice = " | PT {$member->personalTrainer->short_name}: {$member->pt_session_status_text}";
+        }
+
         return back()->with(
             'success',
-            "✓ {$member->full_name} ({$member->member_code}) diizinkan masuk."
+            "✓ {$member->full_name} ({$member->member_code}) diizinkan masuk.{$ptNotice}"
         );
     }
 }

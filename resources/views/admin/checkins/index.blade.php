@@ -12,10 +12,16 @@
         <div style="font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.08em;">Scan QR / Input Kode Member</div>
         <button type="button" id="toggleQrScannerBtn" class="btn btn-outline btn-sm">Scan Kamera QR</button>
     </div>
-    <form method="POST" action="{{ route('admin.checkins.store') }}" id="checkinForm" style="display:flex;gap:10px;">
+    <form method="POST" action="{{ route('admin.checkins.store') }}" id="checkinForm" style="display:flex;flex-direction:column;gap:10px;">
         @csrf
-        <input type="text" name="member_code" id="checkinCodeInput" class="form-control" placeholder="Scan QR atau ketik kode member..." value="{{ old('member_code') }}" autofocus style="flex:1;">
-        <button type="submit" class="btn btn-cyan">Check-in</button>
+        <div style="display:flex;gap:10px;">
+            <input type="text" name="member_code" id="checkinCodeInput" class="form-control" placeholder="Scan QR atau ketik kode member..." value="{{ old('member_code') }}" autofocus style="flex:1;">
+            <button type="submit" class="btn btn-cyan">Check-in</button>
+        </div>
+        <label style="display:flex;align-items:center;gap:8px;font-size:11px;color:var(--muted);cursor:pointer;">
+            <input type="checkbox" name="complete_pt_session" value="1" {{ old('complete_pt_session') ? 'checked' : '' }}>
+            Sekalian kurangi 1 sesi PT (jika member punya sesi PT tersisa)
+        </label>
     </form>
     @error('member_code')
     <p style="color:var(--red);font-size:11px;margin-top:8px;">{{ $message }}</p>

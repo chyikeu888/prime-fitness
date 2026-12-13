@@ -7,10 +7,7 @@
 
     {{-- Header --}}
     <header class="member-header">
-        <a href="{{ route('home') }}" class="brand">
-            <img src="{{ asset('images/logo.png') }}" alt="Prime Fitness">
-            <span>PRIME <small>FITNESS STUDIO</small></span>
-        </a>
+        @include('partials.brand-lockup')
        <nav>
             <a href="{{ route('member.dashboard') }}"
             class="{{ request()->routeIs('member.dashboard') ? 'active' : '' }}">
@@ -131,6 +128,22 @@
                 </div>
             </div>
 
+            @if($member->personalTrainer)
+            <div class="member-pt-banner {{ $member->is_pt_ended ? 'member-pt-banner--ended' : '' }}" id="memberPtBanner">
+                <div class="member-pt-left">
+                    <span class="member-pt-badge">{{ $member->using_pt_label }}</span>
+                    <span class="member-pt-coach">{{ $member->personalTrainer->name }}</span>
+                    @if($member->pt_sessions)
+                    <span class="member-pt-sessions">• {{ $member->pt_session_label }}</span>
+                    <span class="member-pt-sessions {{ $member->is_pt_ended ? 'member-pt-sessions--ended' : '' }}">• {{ $member->pt_session_status_text }}</span>
+                    @endif
+                </div>
+                <span class="member-pt-status {{ $member->is_pt_ended ? 'member-pt-status--ended' : '' }}">
+                    {{ $member->is_pt_ended ? 'Sesi Selesai (' . $member->pt_sessions_completed . '/' . $member->pt_total_sessions . ')' : 'Personal Trainer Aktif' }}
+                </span>
+            </div>
+            @endif
+
             <div class="membership-includes" style="display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);">
                 <div style="display:flex;align-items:center;gap:14px;min-height:72px;padding:0 24px;border-right:1px solid var(--line);">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--cyan)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7v10M3 9v6M18 7v10M21 9v6M6 12h12"/></svg>
@@ -154,6 +167,21 @@
                     </div>
                 </div>
             </div>
+            @endif
+
+            @if(!$member->start_date || !$member->end_date)
+                @if($member->personalTrainer)
+                <div class="member-pt-banner" id="memberPtBanner" style="margin-top:0;border-top:1px solid var(--line);">
+                    <div class="member-pt-left">
+                        <span class="member-pt-badge">{{ $member->using_pt_label }}</span>
+                        <span class="member-pt-coach">{{ $member->personalTrainer->name }}</span>
+                        @if($member->pt_sessions)
+                        <span class="member-pt-sessions">• {{ $member->pt_session_label }}</span>
+                        @endif
+                    </div>
+                    <span class="member-pt-status">Personal Trainer Aktif</span>
+                </div>
+                @endif
             @endif
 
             <div class="membership-card-footer" style="display:flex;align-items:center;justify-content:space-between;padding-top:28px;border-top:1px solid var(--line);margin-top:0;">

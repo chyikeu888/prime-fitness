@@ -10,10 +10,7 @@
             <span>←</span>
             Kembali
         </a>
-        <a href="{{ route('home') }}" class="brand">
-            <img src="{{ asset('images/logo.png') }}" alt="Prime Fitness">
-            <span>PRIME <small>FITNESS STUDIO</small></span>
-        </a>
+        @include('partials.brand-lockup')
         <div></div>
     </header>
 

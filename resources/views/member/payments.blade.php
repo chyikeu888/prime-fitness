@@ -9,6 +9,7 @@
     }
     $activeMethodLabel = $selectedMethod === 'qris' ? 'QRIS' : 'Tunai';
     $qrisFullscreen = session('qris_fullscreen_success');
+    $activePtSelection = old('pt_selection', $selectedPtSelection ?? 'none');
 @endphp
 
 <div class="page-transition">
@@ -16,10 +17,7 @@
 
     {{-- Header --}}
     <header class="member-header">
-        <a href="{{ route('home') }}" class="brand">
-            <img src="{{ asset('images/logo.png') }}" alt="Prime Fitness">
-            <span>PRIME <small>FITNESS STUDIO</small></span>
-        </a>
+        @include('partials.brand-lockup')
         <nav>
             <a href="{{ route('member.dashboard') }}" class="{{ request()->routeIs('member.dashboard') ? 'active' : '' }}">Beranda</a>
             <a href="{{ route('member.payments') }}" class="{{ request()->routeIs('member.payments*') ? 'active' : '' }}">Pembayaran</a>
@@ -80,7 +78,7 @@
                     @endif
                 </div>
                 <h1>PROSES <span>PEMBAYARAN</span></h1>
-                <p>Pilih paket membership dan metode pembayaran (Tunai atau QRIS). Semua transaksi terhubung dua arah dengan database dan riwayat pembayaran admin.</p>
+                <p>Pilih paket membership, opsi Personal Trainer (opsional), dan metode pembayaran (Tunai atau QRIS). Semua transaksi terhubung dua arah dengan database dan admin Prime Fitness.</p>
             </div>
             <div class="payment-hero-meta">
                 <div>
@@ -88,8 +86,8 @@
                     <strong>{{ $member->plan?->name ?? 'Belum Ada Paket' }}</strong>
                 </div>
                 <div>
-                    <small>Kategori</small>
-                    <strong class="is-cyan">{{ $member->category_label }}</strong>
+                    <small>Personal Trainer</small>
+                    <strong class="is-cyan">{{ $member->personalTrainer ? $member->personalTrainer->name : 'Tidak Memakai PT' }}</strong>
                 </div>
                 <div>
                     <small>Masa Aktif</small>
@@ -100,12 +98,12 @@
 
         {{-- Grid Pembayaran --}}
         <section class="payment-grid">
-            {{-- Kiri: Pemilihan Paket & Metode Pembayaran atau Detail Tagihan Aktif --}}
+            {{-- Kiri: Pemilihan Paket, PT (Opsional), Metode Pembayaran atau Detail Tagihan Aktif --}}
             <article class="profile-card payment-card">
                 <div class="profile-card-head">
                     <div>
                         <span class="dashboard-eyebrow">Proses Pembayaran</span>
-                        <h2>{{ $pendingPayment ? 'Tagihan Aktif' : 'Pilih Paket & Metode' }}</h2>
+                        <h2>{{ $pendingPayment ? 'Tagihan Aktif' : 'Pilih Paket, PT & Metode' }}</h2>
                     </div>
                     <span class="payment-method-pill" id="paymentMethodBadgeLeft">{{ $activeMethodLabel }}</span>
                 </div>
@@ -117,8 +115,18 @@
                             <strong class="is-mono">{{ $pendingPayment->reference }}</strong>
                         </div>
                         <div class="payment-summary-row">
-                            <span>Paket</span>
+                            <span>Paket Membership</span>
                             <strong>{{ $pendingPayment->plan?->name ?? ($member->plan?->name ?? 'Membership') }}</strong>
+                        </div>
+                        <div class="payment-summary-row">
+                            <span>Personal Trainer</span>
+                            <strong>
+                                @if($pendingPayment->personalTrainer)
+                                    {{ $pendingPayment->personalTrainer->name }} ({{ \App\Models\PersonalTrainer::formatSessionLabel($pendingPayment->pt_sessions, (int) $pendingPayment->pt_bonus_sessions) }})
+                                @else
+                                    Tidak Memakai PT
+                                @endif
+                            </strong>
                         </div>
                         <div class="payment-summary-row">
                             <span>Periode Aktif</span>
@@ -142,11 +150,19 @@
                                 <strong style="color:var(--muted);">Difoto / diinput Admin saat verifikasi</strong>
                             @endif
                         </div>
-                        @if($pendingPayment->registration_fee > 0)
+                        @if($pendingPayment->registration_fee > 0 || $pendingPayment->pt_amount > 0)
                         <div class="payment-summary-row">
-                            <span>Harga Paket</span>
+                            <span>Harga Paket Membership</span>
                             <strong>Rp {{ number_format($pendingPayment->effective_package_amount, 0, ',', '.') }}</strong>
                         </div>
+                        @endif
+                        @if($pendingPayment->pt_amount > 0)
+                        <div class="payment-summary-row">
+                            <span>Biaya Personal Trainer</span>
+                            <strong style="color:var(--cyan);">Rp {{ number_format($pendingPayment->pt_amount, 0, ',', '.') }}</strong>
+                        </div>
+                        @endif
+                        @if($pendingPayment->registration_fee > 0)
                         <div class="payment-summary-row">
                             <span>Biaya Pendaftaran</span>
                             <strong>Rp {{ number_format($pendingPayment->registration_fee, 0, ',', '.') }}</strong>
@@ -184,15 +200,15 @@
                         </form>
                     </div>
                 @else
-                    <form method="POST" action="{{ route('member.payments.store') }}" id="memberPaymentForm">
+                    <form method="POST" action="{{ route('member.payments.store') }}" id="memberPaymentForm" data-reg-fee="{{ (int) $registrationFee }}">
                         @csrf
 
-                        <div class="payment-field-label">1. Pilih Paket Membership</div>
+                        {{-- Bagian 1: Paket Membership (Wajib) --}}
+                        <div class="payment-field-label">1. Pilih Paket Membership (Wajib)</div>
                         <div class="payment-plan-list">
                             @forelse($plans as $plan)
                                 @php
                                     $planPrice = $member->category === 'student' ? $plan->student_price : $plan->general_price;
-                                    $planTotal = $planPrice + $registrationFee;
                                     $planEnd = $periodStart->copy()->addMonths($plan->duration_months);
                                     $isChecked = (int) old('plan_id', $selectedPlan?->id) === (int) $plan->id;
                                 @endphp
@@ -202,8 +218,8 @@
                                         name="plan_id"
                                         value="{{ $plan->id }}"
                                         data-plan-name="{{ $plan->name }}"
+                                        data-package-raw="{{ $planPrice }}"
                                         data-package-price="Rp {{ number_format($planPrice, 0, ',', '.') }}"
-                                        data-plan-price="Rp {{ number_format($planTotal, 0, ',', '.') }}"
                                         data-plan-period="{{ $periodStart->format('d M Y') }} – {{ $planEnd->format('d M Y') }}"
                                         {{ $isChecked ? 'checked' : '' }}
                                         required
@@ -221,7 +237,86 @@
                             @endforelse
                         </div>
 
-                        <div class="payment-field-label">2. Pilih Metode Pembayaran</div>
+                        {{-- Bagian 2: Personal Trainer Price List (Opsional & Dipisah) --}}
+                        <div class="payment-field-label">2. Pilih Personal Trainer (Opsional)</div>
+                        <div class="pt-selection-wrap">
+                            {{-- Opsi Tanpa PT --}}
+                            <label class="pt-none-option">
+                                <input
+                                    type="radio"
+                                    name="pt_selection"
+                                    value="none"
+                                    data-pt-label="Tidak Memakai PT"
+                                    data-pt-raw="0"
+                                    {{ $activePtSelection === 'none' ? 'checked' : '' }}
+                                >
+                                <div class="payment-plan-body">
+                                    <div>
+                                        <strong>Tidak Memakai PT</strong>
+                                        <small>Latihan mandiri tanpa personal trainer (tidak dipungut biaya PT)</small>
+                                    </div>
+                                    <span class="pt-free-tag">Rp 0</span>
+                                </div>
+                            </label>
+
+                            {{-- Kartu Terpisah per Coach --}}
+                            <div class="pt-coach-grid">
+                                @foreach($trainers as $trainer)
+                                <div class="pt-coach-card">
+                                    <div class="pt-coach-head">
+                                        <div>
+                                            <div class="pt-coach-title-row">
+                                                <strong>{{ strtoupper($trainer->name) }}</strong>
+                                                @if($trainer->is_certified)
+                                                <span class="pt-certified-pill">✓ CERTIFIED</span>
+                                                @endif
+                                            </div>
+                                            @if($trainer->subtitle)
+                                            <small class="pt-coach-subtitle">{{ $trainer->subtitle }}</small>
+                                            @endif
+                                        </div>
+                                    </div>
+
+                                    @if(!empty($trainer->specialties))
+                                    <ul class="pt-specialties">
+                                        @foreach($trainer->specialties as $spec)
+                                        <li>✓ {{ $spec }}</li>
+                                        @endforeach
+                                    </ul>
+                                    @endif
+
+                                    <div class="pt-session-list">
+                                        @foreach(($trainer->session_packages ?? []) as $pkg)
+                                            @php
+                                                $ptVal = $trainer->id . ':' . $pkg['sessions'];
+                                                $sesiDesc = \App\Models\PersonalTrainer::formatSessionLabel((int) $pkg['sessions'], (int) ($pkg['bonus_sessions'] ?? 0));
+                                            @endphp
+                                            <label class="pt-session-option">
+                                                <input
+                                                    type="radio"
+                                                    name="pt_selection"
+                                                    value="{{ $ptVal }}"
+                                                    data-pt-label="{{ $trainer->name }} ({{ $sesiDesc }})"
+                                                    data-pt-raw="{{ (int) $pkg['price'] }}"
+                                                    {{ $activePtSelection === $ptVal ? 'checked' : '' }}
+                                                >
+                                                <span class="pt-session-name">
+                                                    {{ $pkg['sessions'] }}x sesi
+                                                    @if(!empty($pkg['bonus_sessions']))
+                                                    <em>(free {{ $pkg['bonus_sessions'] }} sesi)</em>
+                                                    @endif
+                                                </span>
+                                                <strong class="pt-session-price">Rp {{ number_format((int) $pkg['price'], 0, ',', '.') }}</strong>
+                                            </label>
+                                        @endforeach
+                                    </div>
+                                </div>
+                                @endforeach
+                            </div>
+                        </div>
+
+                        {{-- Bagian 3: Metode Pembayaran --}}
+                        <div class="payment-field-label">3. Pilih Metode Pembayaran</div>
                         <div class="payment-method-grid">
                             <label class="payment-method-option">
                                 <input
@@ -263,7 +358,7 @@
                 @endif
             </article>
 
-            {{-- Kanan: Detail Metode Pembayaran (Tunai / Area QRIS Kosong) --}}
+            {{-- Kanan: Rincian Total & Detail Metode Pembayaran (Tunai / QRIS) --}}
             <article class="profile-card payment-qris-card">
                 <div class="profile-card-head">
                     <div>
@@ -277,6 +372,24 @@
                     $selectedPlanPrice = $selectedPlan
                         ? ($member->category === 'student' ? $selectedPlan->student_price : $selectedPlan->general_price)
                         : 0;
+
+                    $initialPtPrice = 0;
+                    $initialPtLabel = 'Tidak Memakai PT';
+                    if ($pendingPayment) {
+                        $initialPtPrice = (int) $pendingPayment->pt_amount;
+                        if ($pendingPayment->personalTrainer) {
+                            $initialPtLabel = $pendingPayment->personalTrainer->name . ' (' . \App\Models\PersonalTrainer::formatSessionLabel($pendingPayment->pt_sessions, (int) $pendingPayment->pt_bonus_sessions) . ')';
+                        }
+                    } elseif ($activePtSelection !== 'none' && str_contains($activePtSelection, ':')) {
+                        [$tId, $tSessions] = explode(':', $activePtSelection, 2);
+                        $matchedTrainer = $trainers->firstWhere('id', (int) $tId);
+                        $matchedPkg = $matchedTrainer?->findSessionPackage((int) $tSessions);
+                        if ($matchedTrainer && $matchedPkg) {
+                            $initialPtPrice = $matchedPkg['price'];
+                            $initialPtLabel = $matchedTrainer->name . ' (' . \App\Models\PersonalTrainer::formatSessionLabel($matchedPkg['sessions'], $matchedPkg['bonus_sessions']) . ')';
+                        }
+                    }
+
                     $previewPackagePrice = $pendingPayment
                         ? 'Rp ' . number_format($pendingPayment->effective_package_amount, 0, ',', '.')
                         : 'Rp ' . number_format($selectedPlanPrice, 0, ',', '.');
@@ -284,7 +397,7 @@
                     $previewPrice = $pendingPayment
                         ? $pendingPayment->amount_formatted
                         : ($selectedPlan
-                            ? 'Rp ' . number_format($selectedPlanPrice + $registrationFee, 0, ',', '.')
+                            ? 'Rp ' . number_format($selectedPlanPrice + $registrationFee + $initialPtPrice, 0, ',', '.')
                             : 'Rp 0');
                     $previewName = $pendingPayment
                         ? ($pendingPayment->plan?->name ?? 'Membership')
@@ -295,6 +408,10 @@
                     <div class="payment-summary-row">
                         <span id="qrisPreviewPlan">{{ $previewName }}</span>
                         <strong id="previewPackagePrice">{{ $previewPackagePrice }}</strong>
+                    </div>
+                    <div class="payment-summary-row">
+                        <span id="previewPtLabel">PT: {{ $initialPtLabel }}</span>
+                        <strong id="previewPtPrice" style="color:{{ $initialPtPrice > 0 ? 'var(--cyan)' : 'var(--muted)' }};">Rp {{ number_format($initialPtPrice, 0, ',', '.') }}</strong>
                     </div>
                     @if($activeRegFee > 0)
                     <div class="payment-summary-row">
@@ -315,7 +432,7 @@
                     </div>
                     <strong>Bayar Tunai di Lokasi Gym</strong>
                     <p>
-                        Setelah membuat tagihan Tunai, silakan lakukan pembayaran langsung di meja kasir Prime Fitness Studio dengan menyebutkan kode member <span class="is-cyan">{{ $member->member_code }}</span>. Admin akan mengonfirmasi pembayaran agar status membership langsung aktif.
+                        Setelah membuat tagihan Tunai, silakan lakukan pembayaran langsung di meja kasir Prime Fitness Studio dengan menyebutkan kode member <span class="is-cyan">{{ $member->member_code }}</span>. Admin akan mengonfirmasi pembayaran agar status membership dan PT langsung aktif.
                     </p>
                 </div>
 
@@ -342,7 +459,7 @@
                     </a>
 
                     <p class="payment-qris-caption">
-                        Scan kode QRIS di atas melalui aplikasi m-banking atau e-wallet Anda sesuai nominal paket. Setelah membayar, klik <strong>Pembayaran Selesai</strong> dan tunjukkan bukti ke Admin untuk difoto &amp; diverifikasi.
+                        Scan kode QRIS di atas melalui aplikasi m-banking atau e-wallet Anda sesuai <strong>Total Bayar</strong> di atas. Setelah membayar, klik <strong>Pembayaran Selesai</strong> dan tunjukkan bukti ke Admin untuk difoto &amp; diverifikasi.
                     </p>
                 </div>
             </article>
@@ -361,7 +478,7 @@
             @if($payments->isEmpty())
                 <div class="profile-empty-activity">
                     <strong>Belum ada transaksi pembayaran</strong>
-                    <p>Pilih paket dan metode pembayaran (Tunai atau QRIS) di atas untuk memulai proses pembayaran.</p>
+                    <p>Pilih paket, opsi Personal Trainer, dan metode pembayaran (Tunai atau QRIS) di atas untuk memulai proses pembayaran.</p>
                 </div>
             @else
                 <div class="payment-table-wrap">
@@ -369,7 +486,7 @@
                         <thead>
                             <tr>
                                 <th>Referensi</th>
-                                <th>Paket</th>
+                                <th>Paket &amp; PT</th>
                                 <th>Nominal</th>
                                 <th>Metode</th>
                                 <th>Periode</th>
@@ -382,11 +499,24 @@
                             @foreach($payments as $pay)
                             <tr>
                                 <td class="is-mono">{{ $pay->reference }}</td>
-                                <td>{{ $pay->plan?->name ?? 'Membership' }}</td>
+                                <td>
+                                    <div>{{ $pay->plan?->name ?? 'Membership' }}</div>
+                                    <div style="font-size:10px;color:{{ $pay->personalTrainer ? 'var(--cyan)' : 'var(--muted)' }};margin-top:2px;">
+                                        @if($pay->personalTrainer)
+                                            PT: {{ $pay->personalTrainer->name }} ({{ \App\Models\PersonalTrainer::formatSessionLabel($pay->pt_sessions, (int) $pay->pt_bonus_sessions) }})
+                                        @else
+                                            Tidak Memakai PT
+                                        @endif
+                                    </div>
+                                </td>
                                 <td class="is-cyan">
                                     {{ $pay->amount_formatted }}
-                                    @if($pay->registration_fee > 0)
-                                    <div style="font-size:10px;color:var(--muted);font-weight:500;">Paket Rp {{ number_format($pay->effective_package_amount, 0, ',', '.') }} + Daftar Rp {{ number_format($pay->registration_fee, 0, ',', '.') }}</div>
+                                    @if($pay->registration_fee > 0 || $pay->pt_amount > 0)
+                                    <div style="font-size:10px;color:var(--muted);font-weight:500;">
+                                        Paket Rp {{ number_format($pay->effective_package_amount, 0, ',', '.') }}
+                                        @if($pay->pt_amount > 0) + PT Rp {{ number_format($pay->pt_amount, 0, ',', '.') }} @endif
+                                        @if($pay->registration_fee > 0) + Daftar Rp {{ number_format($pay->registration_fee, 0, ',', '.') }} @endif
+                                    </div>
                                     @endif
                                 </td>
                                 <td><span class="payment-method-pill">{{ $pay->method_label }}</span></td>
@@ -453,10 +583,15 @@
 @push('scripts')
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    const formEl = document.getElementById('memberPaymentForm');
+    const regFee = formEl ? (Number(formEl.dataset.regFee || 0) || 0) : 0;
     const planRadios = document.querySelectorAll('input[name="plan_id"]');
+    const ptRadios = document.querySelectorAll('input[name="pt_selection"]');
     const methodRadios = document.querySelectorAll('input[name="method"]');
     const previewPlan = document.getElementById('qrisPreviewPlan');
     const previewPackagePrice = document.getElementById('previewPackagePrice');
+    const previewPtLabel = document.getElementById('previewPtLabel');
+    const previewPtPrice = document.getElementById('previewPtPrice');
     const previewAmount = document.getElementById('qrisPreviewAmount');
     const cashPanel = document.getElementById('cashMethodPanel');
     const qrisPanel = document.getElementById('qrisMethodPanel');
@@ -466,19 +601,36 @@ document.addEventListener('DOMContentLoaded', function () {
     const panelTitle = document.getElementById('paymentPanelTitle');
     const submitLabel = document.getElementById('paymentSubmitLabel');
 
-    if (planRadios.length && previewPlan && previewAmount) {
-        planRadios.forEach(function (radio) {
-            radio.addEventListener('change', function () {
-                if (this.checked) {
-                    previewPlan.textContent = this.dataset.planName || '';
-                    if (previewPackagePrice) {
-                        previewPackagePrice.textContent = this.dataset.packagePrice || '';
-                    }
-                    previewAmount.textContent = this.dataset.planPrice || '';
-                }
-            });
-        });
+    function formatRp(num) {
+        return 'Rp ' + Number(num || 0).toLocaleString('id-ID');
     }
+
+    function updateTotalSummary() {
+        const checkedPlan = document.querySelector('input[name="plan_id"]:checked');
+        const checkedPt = document.querySelector('input[name="pt_selection"]:checked');
+        if (!checkedPlan || !previewAmount) return;
+
+        const pkgRaw = Number(checkedPlan.dataset.packageRaw || 0) || 0;
+        const ptRaw = checkedPt ? (Number(checkedPt.dataset.ptRaw || 0) || 0) : 0;
+        const ptText = checkedPt ? (checkedPt.dataset.ptLabel || 'Tidak Memakai PT') : 'Tidak Memakai PT';
+
+        if (previewPlan) previewPlan.textContent = checkedPlan.dataset.planName || '';
+        if (previewPackagePrice) previewPackagePrice.textContent = formatRp(pkgRaw);
+        if (previewPtLabel) previewPtLabel.textContent = 'PT: ' + ptText;
+        if (previewPtPrice) {
+            previewPtPrice.textContent = formatRp(ptRaw);
+            previewPtPrice.style.color = ptRaw > 0 ? 'var(--cyan)' : 'var(--muted)';
+        }
+        previewAmount.textContent = formatRp(pkgRaw + regFee + ptRaw);
+    }
+
+    planRadios.forEach(function (radio) {
+        radio.addEventListener('change', updateTotalSummary);
+    });
+    ptRadios.forEach(function (radio) {
+        radio.addEventListener('change', updateTotalSummary);
+    });
+    updateTotalSummary();
 
     function syncMethodView(method) {
         const isQris = method === 'qris';

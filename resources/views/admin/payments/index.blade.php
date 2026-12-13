@@ -31,11 +31,22 @@
                     <a href="{{ route('admin.members.show', $pay->member) }}" style="color:var(--cyan);font-weight:600;">{{ $pay->member?->full_name }}</a>
                     <div style="color:var(--muted);font-size:9px;">{{ $pay->member?->member_code }}</div>
                 </td>
-                <td style="font-size:11px;color:var(--muted);">{{ $pay->plan?->name ?? '—' }}</td>
+                <td style="font-size:11px;color:var(--muted);">
+                    <div>{{ $pay->plan?->name ?? '—' }}</div>
+                    @if($pay->personalTrainer)
+                    <div style="color:var(--cyan);font-size:10px;margin-top:2px;">
+                        PT: {{ $pay->personalTrainer->name }} ({{ \App\Models\PersonalTrainer::formatSessionLabel($pay->pt_sessions, (int) $pay->pt_bonus_sessions) }})
+                    </div>
+                    @endif
+                </td>
                 <td style="color:var(--cyan);font-weight:700;">
                     {{ $pay->amount_formatted }}
-                    @if($pay->registration_fee > 0)
-                    <div style="font-size:9px;color:var(--muted);font-weight:500;">Paket Rp {{ number_format($pay->effective_package_amount, 0, ',', '.') }} + Daftar Rp {{ number_format($pay->registration_fee, 0, ',', '.') }}</div>
+                    @if($pay->registration_fee > 0 || $pay->pt_amount > 0)
+                    <div style="font-size:9px;color:var(--muted);font-weight:500;">
+                        Paket Rp {{ number_format($pay->effective_package_amount, 0, ',', '.') }}
+                        @if($pay->pt_amount > 0) + PT Rp {{ number_format($pay->pt_amount, 0, ',', '.') }} @endif
+                        @if($pay->registration_fee > 0) + Daftar Rp {{ number_format($pay->registration_fee, 0, ',', '.') }} @endif
+                    </div>
                     @endif
                 </td>
                 <td><span class="badge badge-{{ $pay->method }}">{{ $pay->method_label }}</span></td>
