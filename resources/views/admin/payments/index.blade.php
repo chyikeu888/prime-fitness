@@ -1,27 +1,196 @@
 @extends('admin.layout')
 @section('title', 'Pembayaran')
 
+@push('styles')
+<style>
+    .payments-filter-bar {
+        background: var(--card);
+        border: 1px solid var(--line);
+        padding: 16px;
+        margin-bottom: 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+    .payments-filter-row1 {
+        display: grid;
+        grid-template-columns: 2fr 1fr 1fr;
+        gap: 10px;
+    }
+    .payments-filter-row2 {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr) auto;
+        gap: 10px;
+        align-items: center;
+    }
+    .payments-summary-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 12px;
+        margin-bottom: 18px;
+    }
+    @media (max-width: 980px) {
+        .payments-filter-row1,
+        .payments-filter-row2,
+        .payments-summary-grid {
+            grid-template-columns: 1fr 1fr;
+        }
+    }
+    @media (max-width: 600px) {
+        .payments-filter-row1,
+        .payments-filter-row2,
+        .payments-summary-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
+@endpush
+
 @section('content')
+@php
+    $dayNames = [
+        1 => 'Senin',
+        2 => 'Selasa',
+        3 => 'Rabu',
+        4 => 'Kamis',
+        5 => 'Jumat',
+        6 => 'Sabtu',
+        7 => 'Minggu',
+    ];
+    $monthNames = [
+        1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+        5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+        9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+    ];
+    $activeStatus = $filters['status'] ?? '';
+    $activePackageType = $filters['package_type'] ?? '';
+    $activeDayOfWeek = $filters['day_of_week'] ?? '';
+    $activeDay = $filters['day'] ?? '';
+    $activeMonth = $filters['month'] ?? '';
+    $activeYear = $filters['year'] ?? '';
+@endphp
+
 <div class="admin-section-header">
-    <h2>Riwayat Pembayaran</h2>
+    <div>
+        <h2>Riwayat Pembayaran</h2>
+        <div style="color:var(--muted);font-size:11px;margin-top:4px;">
+            Rincian biaya Paket Membership &amp; Paket Personal Trainer dipisah dan terhitung ke Total Biaya keseluruhan.
+        </div>
+    </div>
     <a href="{{ route('admin.payments.create') }}" class="btn btn-cyan">+ Catat Pembayaran</a>
 </div>
 
-<form method="GET" class="search-bar">
-    <input type="text" name="search" placeholder="Cari nama member atau referensi..." value="{{ request('search') }}">
-    <select name="status">
-        <option value="">Semua Status</option>
-        <option value="paid" {{ request('status') === 'paid' ? 'selected' : '' }}>Lunas</option>
-        <option value="pending" {{ request('status') === 'pending' ? 'selected' : '' }}>Menunggu</option>
-        <option value="cancelled" {{ request('status') === 'cancelled' ? 'selected' : '' }}>Dibatalkan</option>
-    </select>
-    <button type="submit" class="btn btn-cyan">Cari</button>
+<form method="GET" action="{{ route('admin.payments.index') }}" class="payments-filter-bar">
+    <div class="payments-filter-row1">
+        <input
+            type="text"
+            name="search"
+            class="form-control"
+            placeholder="Cari nama member, kode, referensi, paket, atau coach PT..."
+            value="{{ $filters['search'] ?? '' }}"
+        >
+        <select name="status" class="form-control">
+            <option value="">Semua Status</option>
+            <option value="paid" {{ $activeStatus === 'paid' ? 'selected' : '' }}>Lunas</option>
+            <option value="pending" {{ $activeStatus === 'pending' ? 'selected' : '' }}>Menunggu</option>
+            <option value="cancelled" {{ $activeStatus === 'cancelled' ? 'selected' : '' }}>Dibatalkan</option>
+            <option value="membership_only" {{ $activeStatus === 'membership_only' ? 'selected' : '' }}>Pembayaran Membership Saja</option>
+            <option value="with_pt" {{ $activeStatus === 'with_pt' ? 'selected' : '' }}>Pembayaran PT (Dengan PT)</option>
+        </select>
+        <select name="package_type" class="form-control">
+            <option value="">Semua Paket (Membership &amp; PT)</option>
+            <option value="membership_only" {{ $activePackageType === 'membership_only' ? 'selected' : '' }}>Khusus Membership (Tanpa PT)</option>
+            <option value="with_pt" {{ $activePackageType === 'with_pt' ? 'selected' : '' }}>Dengan Paket PT</option>
+        </select>
+    </div>
+
+    <div class="payments-filter-row2">
+        <select name="day_of_week" class="form-control">
+            <option value="">Semua Hari</option>
+            @foreach($dayNames as $dowNum => $dowLabel)
+            <option value="{{ $dowNum }}" {{ (string) $activeDayOfWeek === (string) $dowNum ? 'selected' : '' }}>{{ $dowLabel }}</option>
+            @endforeach
+        </select>
+        <select name="day" class="form-control">
+            <option value="">Semua Tanggal</option>
+            @for($d = 1; $d <= 31; $d++)
+            <option value="{{ $d }}" {{ (string) $activeDay === (string) $d ? 'selected' : '' }}>Tanggal {{ $d }}</option>
+            @endfor
+        </select>
+        <select name="month" class="form-control">
+            <option value="">Semua Bulan</option>
+            @foreach($monthNames as $mNum => $mLabel)
+            <option value="{{ $mNum }}" {{ (string) $activeMonth === (string) $mNum ? 'selected' : '' }}>{{ $mLabel }}</option>
+            @endforeach
+        </select>
+        <select name="year" class="form-control">
+            <option value="">Semua Tahun</option>
+            @foreach($availableYears as $y)
+            <option value="{{ $y }}" {{ (string) $activeYear === (string) $y ? 'selected' : '' }}>{{ $y }}</option>
+            @endforeach
+        </select>
+        <div style="display:flex;gap:8px;">
+            <button type="submit" class="btn btn-cyan">Cari</button>
+            @if(!empty($filters))
+            <a href="{{ route('admin.payments.index', ['reset' => 1]) }}" class="btn btn-outline">Reset</a>
+            @endif
+        </div>
+    </div>
+
+    @if(!empty($filters))
+    <div style="font-size:11px;color:var(--cyan);display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <span style="padding:2px 8px;background:rgba(41,194,236,0.12);border:1px solid rgba(41,194,236,0.3);font-weight:700;">Filter Tersimpan Aktif</span>
+        <span style="color:var(--muted);">Pencarian tetap tersimpan sampai Anda menekan Reset.</span>
+    </div>
+    @endif
 </form>
+
+{{-- Ringkasan Pemisahan Biaya & Total Biaya --}}
+<div class="payments-summary-grid">
+    <div style="background:var(--card);border:1px solid var(--line);padding:14px 16px;">
+        <div style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;">Total Transaksi</div>
+        <div style="font-size:20px;font-weight:800;margin-top:4px;">{{ number_format($summary['count'], 0, ',', '.') }}</div>
+        <div style="font-size:10px;color:var(--muted);margin-top:2px;">Sesuai filter aktif</div>
+    </div>
+    <div style="background:var(--card);border:1px solid var(--line);padding:14px 16px;">
+        <div style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;">Rincian Biaya Membership</div>
+        <div style="font-size:20px;font-weight:800;color:var(--text);margin-top:4px;">Rp {{ number_format($summary['membership_total'], 0, ',', '.') }}</div>
+        <div style="font-size:10px;color:var(--muted);margin-top:2px;">
+            Paket Rp {{ number_format($summary['package_total'], 0, ',', '.') }}
+            @if($summary['registration_total'] > 0) + Daftar Rp {{ number_format($summary['registration_total'], 0, ',', '.') }} @endif
+        </div>
+    </div>
+    <div style="background:var(--card);border:1px solid var(--line);padding:14px 16px;">
+        <div style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;">Rincian Biaya PT</div>
+        <div style="font-size:20px;font-weight:800;color:var(--cyan);margin-top:4px;">Rp {{ number_format($summary['pt_total'], 0, ',', '.') }}</div>
+        <div style="font-size:10px;color:var(--muted);margin-top:2px;">
+            Paket PT Rp {{ number_format($summary['pt_base_total'], 0, ',', '.') }}
+            @if($summary['pt_penalty_total'] > 0) + Denda Rp {{ number_format($summary['pt_penalty_total'], 0, ',', '.') }} @endif
+        </div>
+    </div>
+    <div style="background:var(--card);border:1px solid rgba(41,194,236,0.4);padding:14px 16px;">
+        <div style="font-size:10px;color:var(--cyan);text-transform:uppercase;letter-spacing:.08em;font-weight:700;">Total Biaya (Membership + PT)</div>
+        <div style="font-size:20px;font-weight:800;color:var(--cyan);margin-top:4px;">Rp {{ number_format($summary['grand_total'], 0, ',', '.') }}</div>
+        <div style="font-size:10px;color:var(--muted);margin-top:2px;">Akumulasi keseluruhan</div>
+    </div>
+</div>
 
 <div class="admin-table-wrap">
     <table>
         <thead>
-            <tr><th>Referensi</th><th>Member</th><th>Paket</th><th>Nominal</th><th>Metode</th><th>Status</th><th>Bukti</th><th>Periode</th><th>Tanggal Bayar</th><th></th></tr>
+            <tr>
+                <th>Referensi</th>
+                <th>Member</th>
+                <th>Paket Membership</th>
+                <th>Paket PT</th>
+                <th>Total Biaya</th>
+                <th>Metode</th>
+                <th>Status</th>
+                <th>Bukti</th>
+                <th>Periode</th>
+                <th>Hari, Tanggal, Bulan, Tahun</th>
+                <th></th>
+            </tr>
         </thead>
         <tbody>
             @forelse($payments as $pay)
@@ -31,22 +200,42 @@
                     <a href="{{ route('admin.members.show', $pay->member) }}" style="color:var(--cyan);font-weight:600;">{{ $pay->member?->full_name }}</a>
                     <div style="color:var(--muted);font-size:9px;">{{ $pay->member?->member_code }}</div>
                 </td>
-                <td style="font-size:11px;color:var(--muted);">
-                    <div>{{ $pay->plan?->name ?? '—' }}</div>
-                    @if($pay->personalTrainer)
-                    <div style="color:var(--cyan);font-size:10px;margin-top:2px;">
-                        PT: {{ $pay->personalTrainer->name }} ({{ \App\Models\PersonalTrainer::formatSessionLabel($pay->pt_sessions, (int) $pay->pt_bonus_sessions) }})
+                <td style="font-size:11px;">
+                    <div style="font-weight:600;color:var(--text);">{{ $pay->plan?->name ?? 'Manual / Lainnya' }}</div>
+                    <div style="color:var(--text);font-weight:700;margin-top:2px;">
+                        Rp {{ number_format($pay->effective_package_amount, 0, ',', '.') }}
+                    </div>
+                    @if($pay->registration_fee > 0)
+                    <div style="font-size:9px;color:var(--muted);margin-top:2px;">
+                        + Daftar Rp {{ number_format($pay->registration_fee, 0, ',', '.') }}
                     </div>
                     @endif
                 </td>
-                <td style="color:var(--cyan);font-weight:700;">
-                    {{ $pay->amount_formatted }}
-                    @if($pay->registration_fee > 0 || $pay->pt_amount > 0)
-                    <div style="font-size:9px;color:var(--muted);font-weight:500;">
-                        Paket Rp {{ number_format($pay->effective_package_amount, 0, ',', '.') }}
-                        @if($pay->pt_amount > 0) + PT Rp {{ number_format($pay->pt_amount, 0, ',', '.') }} @endif
-                        @if($pay->registration_fee > 0) + Daftar Rp {{ number_format($pay->registration_fee, 0, ',', '.') }} @endif
+                <td style="font-size:11px;">
+                    @if($pay->personalTrainer)
+                    <div style="color:var(--cyan);font-weight:600;">
+                        {{ $pay->personalTrainer->name }}
                     </div>
+                    <div style="color:var(--muted);font-size:10px;">
+                        {{ \App\Models\PersonalTrainer::formatSessionLabel($pay->pt_sessions, (int) $pay->pt_bonus_sessions) }}
+                    </div>
+                    <div style="color:var(--cyan);font-weight:700;margin-top:2px;">
+                        Rp {{ number_format((int) $pay->pt_amount, 0, ',', '.') }}
+                    </div>
+                    @if($pay->pt_penalty_amount > 0)
+                    <div style="color:#fbbf24;font-size:9px;font-weight:700;margin-top:2px;">
+                        + Denda PT Rp {{ number_format((int) $pay->pt_penalty_amount, 0, ',', '.') }}
+                    </div>
+                    @endif
+                    @else
+                    <div style="color:var(--muted);">Tidak Memakai PT</div>
+                    <div style="color:var(--muted);font-size:10px;margin-top:2px;">Rp 0</div>
+                    @endif
+                </td>
+                <td style="color:var(--cyan);font-weight:800;white-space:nowrap;">
+                    {{ $pay->amount_formatted }}
+                    @if($pay->pt_amount > 0)
+                    <div style="font-size:9px;color:var(--muted);font-weight:500;">Membership + PT</div>
                     @endif
                 </td>
                 <td><span class="badge badge-{{ $pay->method }}">{{ $pay->method_label }}</span></td>
@@ -85,8 +274,14 @@
                         @endif
                     </div>
                 </td>
-                <td style="color:var(--muted);font-size:11px;">{{ $pay->period_start->format('d M') }} – {{ $pay->period_end->format('d M Y') }}</td>
-                <td style="color:var(--muted);font-size:11px;">{{ $pay->paid_at?->format('d M Y') ?? '—' }}</td>
+                <td style="color:var(--muted);font-size:11px;white-space:nowrap;">{{ $pay->period_start->format('d M') }} – {{ $pay->period_end->format('d M Y') }}</td>
+                <td style="font-size:11px;white-space:nowrap;">
+                    <div style="font-weight:700;color:var(--text);">{{ $pay->display_day_name ?? '—' }}</div>
+                    <div style="color:var(--cyan);font-weight:600;margin-top:2px;">{{ $pay->display_full_date ?? '—' }}</div>
+                    <div style="font-size:9px;color:var(--muted);margin-top:2px;">
+                        {{ $pay->paid_at ? 'Dibayar' : 'Dicatat (Belum Lunas)' }}
+                    </div>
+                </td>
                 <td>
                     <div style="display:flex;gap:6px;flex-wrap:wrap;">
                         @if($pay->status === 'pending')
@@ -107,7 +302,7 @@
                 </td>
             </tr>
             @empty
-            <tr><td colspan="10" style="text-align:center;color:var(--muted);padding:40px;">Belum ada pembayaran.</td></tr>
+            <tr><td colspan="11" style="text-align:center;color:var(--muted);padding:40px;">Tidak ada data pembayaran sesuai filter.</td></tr>
             @endforelse
         </tbody>
     </table>

@@ -34,6 +34,25 @@ class MemberAnalyticsController extends Controller
         $today = now()->startOfDay();
         $summary = Member::calculateEndDateStats($today);
 
+        $todayStr = $today->toDateString();
+        $ptIn3DaysStr = $today->copy()->addDays(3)->toDateString();
+
+        $ptBase = Member::whereNotNull('personal_trainer_id')->whereNotNull('pt_expires_at');
+        $ptExpiringCount = (clone $ptBase)
+            ->whereDate('pt_expires_at', '>=', $todayStr)
+            ->whereDate('pt_expires_at', '<=', $ptIn3DaysStr)
+            ->count();
+        $ptExpiredCount = (clone $ptBase)
+            ->whereDate('pt_expires_at', '<', $todayStr)
+            ->count();
+
+        $ptMilestoneCounts = [];
+        foreach ([3, 7, 14, 21, 30] as $days) {
+            $ptMilestoneCounts[$days] = (clone $ptBase)
+                ->whereDate('pt_expires_at', '<=', $today->copy()->subDays($days)->toDateString())
+                ->count();
+        }
+
         $totalMembers = $summary['total'];
         $activeCount = $summary['active'];
         $expiredCount = $summary['expired'];
@@ -134,10 +153,12 @@ class MemberAnalyticsController extends Controller
         ];
 
         $categoryLabels = [
-            'total'    => 'Total Member',
-            'active'   => 'Member Aktif',
-            'expired'  => 'Member Expired',
-            'expiring' => 'Segera Berakhir (0–3 Hari)',
+            'total'       => 'Total Member',
+            'active'      => 'Member Aktif',
+            'expired'     => 'Member Expired',
+            'expiring'    => 'Segera Berakhir (0–3 Hari)',
+            'pt_expiring' => 'Sesi PT Segera Habis (0–3 Hari)',
+            'pt_expired'  => 'Sesi PT Lewat Expired',
         ];
 
         $selectedCategory = $request->query('category');
@@ -155,6 +176,16 @@ class MemberAnalyticsController extends Controller
             $expiringDays = null;
         }
 
+        $ptOverdueDaysFilter = $request->query('pt_overdue_days');
+        if ($selectedCategory !== 'pt_expired' || !in_array($ptOverdueDaysFilter, ['3', '7', '14', '21', '30'], true)) {
+            $ptOverdueDaysFilter = null;
+        }
+
+        $ptExpiringDaysFilter = $request->query('pt_expiring_days');
+        if ($selectedCategory !== 'pt_expiring' || $ptExpiringDaysFilter !== '3') {
+            $ptExpiringDaysFilter = null;
+        }
+
         $search = trim((string) $request->query('search', ''));
         $filteredMembers = null;
 
@@ -162,7 +193,7 @@ class MemberAnalyticsController extends Controller
             $todayDate = $today->toDateString();
             $expiringEndDate = $today->copy()->addDays(3)->toDateString();
 
-            $listQuery = Member::query();
+            $listQuery = Member::with('personalTrainer');
 
             if ($selectedCategory === 'active') {
                 $listQuery->whereNotNull('end_date')
@@ -182,12 +213,30 @@ class MemberAnalyticsController extends Controller
                 if ($expiringDays === '3') {
                     $listQuery->whereDate('end_date', $today->copy()->addDays(3)->toDateString());
                 }
+            } elseif ($selectedCategory === 'pt_expiring') {
+                $listQuery->whereNotNull('personal_trainer_id')
+                    ->whereNotNull('pt_expires_at')
+                    ->whereDate('pt_expires_at', '>=', $todayDate)
+                    ->whereDate('pt_expires_at', '<=', $expiringEndDate);
+
+                if ($ptExpiringDaysFilter === '3') {
+                    $listQuery->whereDate('pt_expires_at', $today->copy()->addDays(3)->toDateString());
+                }
+            } elseif ($selectedCategory === 'pt_expired') {
+                $listQuery->whereNotNull('personal_trainer_id')
+                    ->whereNotNull('pt_expires_at')
+                    ->whereDate('pt_expires_at', '<', $todayDate);
+
+                if ($ptOverdueDaysFilter !== null) {
+                    $listQuery->whereDate('pt_expires_at', '<=', $today->copy()->subDays((int) $ptOverdueDaysFilter)->toDateString());
+                }
             }
 
             if ($search !== '') {
                 $listQuery->where(function ($q) use ($search) {
                     $q->where('full_name', 'like', "%{$search}%")
-                      ->orWhere('member_code', 'like', "%{$search}%");
+                      ->orWhere('member_code', 'like', "%{$search}%")
+                      ->orWhereHas('personalTrainer', fn ($tq) => $tq->where('name', 'like', "%{$search}%"));
                 });
             }
 
@@ -195,6 +244,10 @@ class MemberAnalyticsController extends Controller
                 $listQuery->orderBy('end_date', 'asc');
             } elseif ($selectedCategory === 'expired') {
                 $listQuery->orderBy('end_date', 'desc');
+            } elseif ($selectedCategory === 'pt_expiring') {
+                $listQuery->orderBy('pt_expires_at', 'asc');
+            } elseif ($selectedCategory === 'pt_expired') {
+                $listQuery->orderBy('pt_expires_at', 'desc');
             }
 
             $driver = DB::connection()->getDriverName();
@@ -225,6 +278,11 @@ class MemberAnalyticsController extends Controller
             'selectedCategory',
             'expiredDays',
             'expiringDays',
+            'ptExpiringCount',
+            'ptExpiredCount',
+            'ptMilestoneCounts',
+            'ptOverdueDaysFilter',
+            'ptExpiringDaysFilter',
             'categoryLabels',
             'search',
             'filteredMembers'
@@ -234,8 +292,9 @@ class MemberAnalyticsController extends Controller
     public function sendReminder(Request $request)
     {
         $validated = $request->validate([
-            'member_id' => 'required|integer|exists:members,id',
-            'message'   => 'required|string|max:2000',
+            'member_id'     => 'required|integer|exists:members,id',
+            'reminder_type' => 'nullable|in:membership,pt',
+            'message'       => 'required|string|max:2000',
         ], [
             'member_id.required' => 'Data member tidak valid.',
             'member_id.exists'   => 'Member tidak ditemukan.',
@@ -243,15 +302,27 @@ class MemberAnalyticsController extends Controller
             'message.max'        => 'Pesan reminder maksimal 2000 karakter.',
         ]);
 
-        $member = Member::findOrFail($validated['member_id']);
+        $reminderType = $validated['reminder_type'] ?? 'membership';
+        $member = Member::with('personalTrainer')->findOrFail($validated['member_id']);
 
-        if (!$member->end_date) {
-            return back()->with('error', 'Tanggal berakhir member belum tersedia.');
-        }
+        if ($reminderType === 'pt') {
+            if (!$member->personalTrainer || !$member->pt_expires_at) {
+                return back()->with('error', 'Data masa aktif Personal Trainer member belum tersedia.');
+            }
 
-        $daysDiff = now()->startOfDay()->diffInDays($member->end_date->copy()->startOfDay(), false);
-        if ($daysDiff > 3) {
-            return back()->with('error', 'Reminder hanya dapat dikirim untuk member Segera Berakhir (0–3 hari) atau Member Expired.');
+            $ptDaysDiff = now()->startOfDay()->diffInDays($member->pt_expires_at->copy()->startOfDay(), false);
+            if ($ptDaysDiff > 3) {
+                return back()->with('error', 'Reminder PT hanya dapat dikirim jika masa aktif PT sisa 0–3 hari atau sudah lewat expired.');
+            }
+        } else {
+            if (!$member->end_date) {
+                return back()->with('error', 'Tanggal berakhir member belum tersedia.');
+            }
+
+            $daysDiff = now()->startOfDay()->diffInDays($member->end_date->copy()->startOfDay(), false);
+            if ($daysDiff > 3) {
+                return back()->with('error', 'Reminder hanya dapat dikirim untuk member Segera Berakhir (0–3 hari) atau Member Expired.');
+            }
         }
 
         $phone = preg_replace('/[^0-9]/', '', (string) $member->phone);

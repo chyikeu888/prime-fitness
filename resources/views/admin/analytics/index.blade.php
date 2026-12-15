@@ -587,6 +587,33 @@
     </a>
 </div>
 
+{{-- 1b. Kartu Reminder Masa Aktif Personal Trainer (PT) --}}
+<div class="analytics-stat-grid" style="grid-template-columns: repeat(2, 1fr); margin-bottom: 20px;">
+    <a href="{{ route('admin.analytics.index', ['category' => 'pt_expiring']) }}#daftar-member" class="analytics-stat-card {{ $selectedCategory === 'pt_expiring' ? 'is-selected' : '' }}">
+        <div class="analytics-stat-icon is-amber">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        </div>
+        <div>
+            <div class="analytics-stat-label">Reminder PT Segera Habis</div>
+            <div class="analytics-stat-val is-amber">{{ $fmtNum($ptExpiringCount) }}</div>
+            <div class="analytics-stat-sub">Masa aktif PT tinggal 0–3 hari lagi</div>
+        </div>
+    </a>
+
+    <a href="{{ route('admin.analytics.index', ['category' => 'pt_expired']) }}#daftar-member" class="analytics-stat-card {{ $selectedCategory === 'pt_expired' ? 'is-selected' : '' }}">
+        <div class="analytics-stat-icon is-red">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        </div>
+        <div>
+            <div class="analytics-stat-label">Reminder PT Lewat Expired</div>
+            <div class="analytics-stat-val is-red">{{ $fmtNum($ptExpiredCount) }}</div>
+            <div class="analytics-stat-sub">
+                &ge;3h ({{ $ptMilestoneCounts[3] }}) · &ge;7h ({{ $ptMilestoneCounts[7] }}) · &ge;14h ({{ $ptMilestoneCounts[14] }}) · &ge;21h ({{ $ptMilestoneCounts[21] }}) · &ge;30h ({{ $ptMilestoneCounts[30] }})
+            </div>
+        </div>
+    </a>
+</div>
+
 @if($filteredMembers !== null)
 {{-- Daftar Member Berdasarkan Kategori Kartu --}}
 <section id="daftar-member" class="analytics-panel" style="margin-bottom:20px;padding:22px 0 0;">
@@ -607,9 +634,15 @@
             @if($expiringDays)
             <input type="hidden" name="expiring_days" value="{{ $expiringDays }}">
             @endif
-            <input type="text" name="search" placeholder="Cari nama atau nomor member..." value="{{ $search }}">
+            @if($ptOverdueDaysFilter)
+            <input type="hidden" name="pt_overdue_days" value="{{ $ptOverdueDaysFilter }}">
+            @endif
+            @if($ptExpiringDaysFilter)
+            <input type="hidden" name="pt_expiring_days" value="{{ $ptExpiringDaysFilter }}">
+            @endif
+            <input type="text" name="search" placeholder="Cari nama, nomor member, atau nama PT..." value="{{ $search }}">
             <button type="submit" class="btn btn-cyan">Cari</button>
-            @if($search !== '' || $expiredDays !== null || $expiringDays !== null)
+            @if($search !== '' || $expiredDays !== null || $expiringDays !== null || $ptOverdueDaysFilter !== null || $ptExpiringDaysFilter !== null)
             <a href="{{ route('admin.analytics.index', ['category' => $selectedCategory]) }}#daftar-member" class="btn btn-outline">Reset</a>
             @endif
         </form>
@@ -638,10 +671,33 @@
                 3 Hari Akan Expired
             </a>
         </div>
+        @elseif($selectedCategory === 'pt_expiring')
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+            <a
+                href="{{ route('admin.analytics.index', array_filter(['category' => 'pt_expiring', 'pt_expiring_days' => $ptExpiringDaysFilter === '3' ? null : '3', 'search' => $search ?: null])) }}#daftar-member"
+                class="btn {{ $ptExpiringDaysFilter === '3' ? 'btn-cyan' : 'btn-outline' }} btn-sm"
+            >
+                Tepat 3 Hari Lagi Habis
+            </a>
+        </div>
+        @elseif($selectedCategory === 'pt_expired')
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+            @foreach([3 => '25rb', 7 => '50rb', 14 => '100rb', 21 => '150rb', 30 => '200rb'] as $mDays => $mFee)
+            <a
+                href="{{ route('admin.analytics.index', array_filter(['category' => 'pt_expired', 'pt_overdue_days' => (string) $ptOverdueDaysFilter === (string) $mDays ? null : (string) $mDays, 'search' => $search ?: null])) }}#daftar-member"
+                class="btn {{ (string) $ptOverdueDaysFilter === (string) $mDays ? 'btn-cyan' : 'btn-outline' }} btn-sm"
+            >
+                Lewat &ge; {{ $mDays }} Hari ({{ $ptMilestoneCounts[$mDays] ?? 0 }}) • Denda {{ $mFee }}
+            </a>
+            @endforeach
+        </div>
         @endif
     </div>
 
-    @php $showWaAction = in_array($selectedCategory, ['expiring', 'expired'], true); @endphp
+    @php
+        $isPtCategory = in_array($selectedCategory, ['pt_expiring', 'pt_expired'], true);
+        $showWaAction = in_array($selectedCategory, ['expiring', 'expired', 'pt_expiring', 'pt_expired'], true);
+    @endphp
 
     <div id="waPreviewNotice" class="analytics-alert analytics-alert--info" style="display:none;margin:0 24px 16px;">
         <span id="waPreviewNoticeText"></span>
@@ -653,8 +709,14 @@
                 <tr>
                     <th>Nomor Member</th>
                     <th>Nama</th>
+                    @if($isPtCategory)
+                    <th>Personal Trainer &amp; Sesi</th>
+                    <th>Expired PT</th>
+                    <th>Status &amp; Denda PT</th>
+                    @else
                     <th>Tanggal Berakhir</th>
                     <th>Status</th>
+                    @endif
                     @if($showWaAction)
                     <th style="text-align:right;">Aksi</th>
                     @endif
@@ -664,39 +726,68 @@
                 @php $todayStart = now()->startOfDay(); @endphp
                 @forelse($filteredMembers as $m)
                 @php
-                    $diffDays = null;
-                    if (!$m->end_date) {
-                        $statusBadge = 'pending';
-                        $statusText = 'Belum Lengkap';
-                    } else {
-                        $diffDays = $todayStart->diffInDays($m->end_date->copy()->startOfDay(), false);
-                        if ($diffDays > 3) {
-                            $statusBadge = 'active';
-                            $statusText = 'Aktif (' . $diffDays . ' hari)';
-                        } elseif ($diffDays >= 0) {
-                            $statusBadge = 'expiring';
-                            $statusText = 'Segera Berakhir (' . $diffDays . ' hari)';
-                        } else {
-                            $statusBadge = 'expired';
-                            $statusText = 'Expired (' . abs($diffDays) . ' hari)';
-                        }
-                    }
-
                     $displayName = \Illuminate\Support\Str::title(strtolower(trim((string) $m->full_name)));
-                    $endDateIndo = $m->end_date ? $m->end_date->copy()->locale('id')->translatedFormat('d F Y') : '-';
                     $phoneDisplay = trim((string) ($m->phone ?? '')) !== '' && trim((string) $m->phone) !== '-' ? $m->phone : 'Nomor belum tersedia';
 
-                    if ($selectedCategory === 'expiring' && $diffDays !== null) {
-                        $waStatusLabel = $diffDays === 0
-                            ? 'Berakhir hari ini (' . $endDateIndo . ')'
-                            : 'Akan berakhir dalam ' . $diffDays . ' hari (' . $endDateIndo . ')';
-                        $waDefaultMessage = $diffDays === 0
-                            ? "Halo {$displayName}, masa keanggotaan Prime Fitness Studio Anda berakhir hari ini ({$endDateIndo}). Yuk, perpanjang keanggotaan Anda agar tetap bisa berlatih. Terima kasih!"
-                            : "Halo {$displayName}, masa keanggotaan Prime Fitness Studio Anda akan berakhir pada {$endDateIndo}. Yuk, perpanjang keanggotaan Anda agar tetap bisa berlatih. Terima kasih!";
+                    if ($isPtCategory) {
+                        $coachName = $m->personalTrainer?->name ?? 'Personal Trainer';
+                        $ptEndDateIndo = $m->pt_expires_at ? $m->pt_expires_at->copy()->locale('id')->translatedFormat('d F Y') : '-';
+                        $ptDiff = $m->pt_expires_at ? $todayStart->diffInDays($m->pt_expires_at->copy()->startOfDay(), false) : null;
+                        $sesiText = $m->pt_session_status_text ?: $m->pt_session_label;
+                        $ptPenalty = $m->pt_reactivation_penalty;
+
+                        if ($selectedCategory === 'pt_expiring' && $ptDiff !== null) {
+                            $statusBadge = 'expiring';
+                            $statusText = $ptDiff === 0 ? 'Habis Hari Ini' : "Sisa {$ptDiff} hari lagi";
+                            $waStatusLabel = $ptDiff === 0
+                                ? "Sesi PT {$coachName} berakhir hari ini ({$ptEndDateIndo})"
+                                : "Sesi PT {$coachName} tinggal {$ptDiff} hari lagi ({$ptEndDateIndo})";
+                            $waDefaultMessage = $ptDiff === 0
+                                ? "Halo {$displayName}, masa aktif sesi PT Anda bersama {$coachName} ({$sesiText}) berakhir hari ini ({$ptEndDateIndo}). Apakah Anda ingin memperpanjang sesi PT bersama {$coachName}? Yuk perpanjang melalui menu Pembayaran di Prime Fitness Studio. Terima kasih!"
+                                : "Halo {$displayName}, masa aktif sesi PT Anda bersama {$coachName} ({$sesiText}) tinggal {$ptDiff} hari lagi (berakhir {$ptEndDateIndo}). Apakah Anda ingin memperpanjang sesi PT bersama {$coachName}? Yuk perpanjang sebelum habis melalui menu Pembayaran di Prime Fitness Studio. Terima kasih!";
+                        } else {
+                            $overdueAgo = $ptDiff !== null ? abs($ptDiff) : 0;
+                            $statusBadge = 'expired';
+                            $statusText = "Lewat {$overdueAgo} hari" . ($ptPenalty > 0 ? ' • Denda Rp ' . number_format($ptPenalty, 0, ',', '.') : '');
+                            $waStatusLabel = "Sesi PT {$coachName} sudah lewat {$overdueAgo} hari" . ($ptPenalty > 0 ? ' (Denda Rp ' . number_format($ptPenalty, 0, ',', '.') . ')' : '');
+                            $penaltySentence = $ptPenalty > 0
+                                ? ' Karena sudah lewat dari ' . $overdueAgo . ' hari, reaktivasi dikenakan denda sebesar Rp ' . number_format($ptPenalty, 0, ',', '.') . '.'
+                                : '';
+                            $waDefaultMessage = "Halo {$displayName}, masa aktif sesi PT Anda bersama {$coachName} sudah lewat dari {$overdueAgo} hari ({$ptEndDateIndo}). Apakah Anda ingin memperpanjang sesi PT bersama {$coachName} atau tidak?{$penaltySentence} Silakan lakukan konfirmasi atau pembayaran di website Prime Fitness Studio. Terima kasih!";
+                        }
                     } else {
-                        $expiredAgo = $diffDays !== null ? abs($diffDays) : 0;
-                        $waStatusLabel = "Sudah expired {$expiredAgo} hari";
-                        $waDefaultMessage = "Halo {$displayName}, membership Prime Fitness Studio Anda sudah berakhir sejak {$expiredAgo} hari yang lalu ({$endDateIndo}). Yuk, segera perpanjang membership agar tetap bisa berlatih dan menikmati semua fasilitas di Prime Fitness Studio. Terima kasih! 💪";
+                        $diffDays = null;
+                        if (!$m->end_date) {
+                            $statusBadge = 'pending';
+                            $statusText = 'Belum Lengkap';
+                        } else {
+                            $diffDays = $todayStart->diffInDays($m->end_date->copy()->startOfDay(), false);
+                            if ($diffDays > 3) {
+                                $statusBadge = 'active';
+                                $statusText = 'Aktif (' . $diffDays . ' hari)';
+                            } elseif ($diffDays >= 0) {
+                                $statusBadge = 'expiring';
+                                $statusText = 'Segera Berakhir (' . $diffDays . ' hari)';
+                            } else {
+                                $statusBadge = 'expired';
+                                $statusText = 'Expired (' . abs($diffDays) . ' hari)';
+                            }
+                        }
+
+                        $endDateIndo = $m->end_date ? $m->end_date->copy()->locale('id')->translatedFormat('d F Y') : '-';
+
+                        if ($selectedCategory === 'expiring' && $diffDays !== null) {
+                            $waStatusLabel = $diffDays === 0
+                                ? 'Berakhir hari ini (' . $endDateIndo . ')'
+                                : 'Akan berakhir dalam ' . $diffDays . ' hari (' . $endDateIndo . ')';
+                            $waDefaultMessage = $diffDays === 0
+                                ? "Halo {$displayName}, masa keanggotaan Prime Fitness Studio Anda berakhir hari ini ({$endDateIndo}). Yuk, perpanjang keanggotaan Anda agar tetap bisa berlatih. Terima kasih!"
+                                : "Halo {$displayName}, masa keanggotaan Prime Fitness Studio Anda akan berakhir pada {$endDateIndo}. Yuk, perpanjang keanggotaan Anda agar tetap bisa berlatih. Terima kasih!";
+                        } else {
+                            $expiredAgo = $diffDays !== null ? abs($diffDays) : 0;
+                            $waStatusLabel = "Sudah expired {$expiredAgo} hari";
+                            $waDefaultMessage = "Halo {$displayName}, membership Prime Fitness Studio Anda sudah berakhir sejak {$expiredAgo} hari yang lalu ({$endDateIndo}). Yuk, segera perpanjang membership agar tetap bisa berlatih dan menikmati semua fasilitas di Prime Fitness Studio. Terima kasih! 💪";
+                        }
                     }
                 @endphp
                 <tr>
@@ -704,8 +795,17 @@
                     <td>
                         <a href="{{ route('admin.members.show', $m) }}" style="color:var(--text);font-weight:600;">{{ $m->full_name }}</a>
                     </td>
+                    @if($isPtCategory)
+                    <td style="font-size:11px;">
+                        <div style="font-weight:600;color:var(--cyan);">{{ $m->personalTrainer?->name ?? '—' }}</div>
+                        <div style="color:var(--muted);font-size:10px;">{{ $m->pt_session_status_text ?: $m->pt_session_label }}</div>
+                    </td>
+                    <td style="color:var(--muted);font-size:11px;">{{ $m->pt_expires_at?->format('d M Y') ?? '—' }}</td>
+                    <td><span class="badge badge-{{ $statusBadge }}">{{ $statusText }}</span></td>
+                    @else
                     <td style="color:var(--muted);font-size:11px;">{{ $m->end_date?->format('d M Y') ?? '—' }}</td>
                     <td><span class="badge badge-{{ $statusBadge }}">{{ $statusText }}</span></td>
+                    @endif
                     @if($showWaAction)
                     <td style="text-align:right;">
                         <button
@@ -716,6 +816,7 @@
                             data-member-name="{{ $m->full_name }}"
                             data-member-phone="{{ $phoneDisplay }}"
                             data-member-type="{{ $selectedCategory }}"
+                            data-reminder-type="{{ $isPtCategory ? 'pt' : 'membership' }}"
                             data-member-status="{{ $waStatusLabel }}"
                             data-member-message="{{ $waDefaultMessage }}"
                         >
@@ -727,7 +828,7 @@
                 </tr>
                 @empty
                 <tr>
-                    <td colspan="{{ $showWaAction ? 5 : 4 }}" style="text-align:center;color:var(--muted);padding:34px;">Tidak ada member yang sesuai dengan pencarian atau kategori ini.</td>
+                    <td colspan="{{ ($isPtCategory ? 5 : 4) + ($showWaAction ? 1 : 0) }}" style="text-align:center;color:var(--muted);padding:34px;">Tidak ada member yang sesuai dengan pencarian atau kategori ini.</td>
                 </tr>
                 @endforelse
             </tbody>
@@ -886,6 +987,7 @@
         <form method="POST" action="{{ route('admin.analytics.send-reminder') }}" id="waReminderForm">
             @csrf
             <input type="hidden" name="member_id" id="waModalMemberId" value="">
+            <input type="hidden" name="reminder_type" id="waModalReminderType" value="membership">
 
             <div class="wa-modal-body">
                 <div class="wa-member-box">
@@ -942,6 +1044,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const formEl = document.getElementById('waReminderForm');
     const memberIdEl = document.getElementById('waModalMemberId');
+    const reminderTypeEl = document.getElementById('waModalReminderType');
     const subtitleEl = document.getElementById('waModalSubtitle');
     const nameEl = document.getElementById('waModalMemberName');
     const phoneEl = document.getElementById('waModalMemberPhone');
@@ -954,18 +1057,24 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function openModal(btn) {
         const type = btn.getAttribute('data-member-type') || 'expiring';
+        const reminderType = btn.getAttribute('data-reminder-type') || 'membership';
         memberIdEl.value = btn.getAttribute('data-member-id') || '';
+        if (reminderTypeEl) reminderTypeEl.value = reminderType;
         nameEl.textContent = btn.getAttribute('data-member-name') || '—';
         phoneEl.textContent = btn.getAttribute('data-member-phone') || '—';
         statusTextEl.textContent = btn.getAttribute('data-member-status') || '—';
         messageEl.value = btn.getAttribute('data-member-message') || '';
 
-        if (type === 'expired') {
-            subtitleEl.textContent = 'Kirim pengingat perpanjangan membership melalui WhatsApp.';
+        if (type === 'expired' || type === 'pt_expired') {
+            subtitleEl.textContent = reminderType === 'pt'
+                ? 'Kirim pengingat perpanjangan & denda sesi PT melalui WhatsApp.'
+                : 'Kirim pengingat perpanjangan membership melalui WhatsApp.';
             statusBannerEl.classList.remove('is-expiring');
             statusBannerEl.classList.add('is-expired');
         } else {
-            subtitleEl.textContent = 'Kirim pengingat masa aktif member melalui WhatsApp.';
+            subtitleEl.textContent = reminderType === 'pt'
+                ? 'Kirim pengingat masa aktif sesi PT hampir habis melalui WhatsApp.'
+                : 'Kirim pengingat masa aktif member melalui WhatsApp.';
             statusBannerEl.classList.remove('is-expired');
             statusBannerEl.classList.add('is-expiring');
         }

@@ -3032,4 +3032,385 @@ class PrimeFitnessTest extends TestCase
         $this->actingAs($admin, 'admin')->post("/admin/members/{$member->id}/pt-session")
             ->assertSessionHas('error');
     }
+
+    public function test_admin_payments_separates_membership_and_pt_prices_filters_and_persists_date_search(): void
+    {
+        $admin = Admin::create([
+            'name' => 'Admin Pembayaran Filter',
+            'email' => 'adminpayfilter@example.com',
+            'password' => Hash::make('secret123'),
+        ]);
+
+        $plan = MembershipPlan::where('is_active', true)->orderBy('duration_months')->firstOrFail();
+        $donni = PersonalTrainer::where('slug', 'donni')->firstOrFail();
+
+        $memberA = Member::create([
+            'member_code' => '8801',
+            'full_name' => 'Azqya Member',
+            'phone' => '081200001111',
+            'email' => 'azqya@example.com',
+            'category' => 'general',
+            'plan_id' => $plan->id,
+            'start_date' => '2026-12-15',
+            'end_date' => '2027-01-15',
+            'status' => 'active',
+            'payment_status' => 'paid',
+            'password' => Hash::make('member123'),
+        ]);
+
+        $memberB = Member::create([
+            'member_code' => '8802',
+            'full_name' => 'Moli Tanpa PT',
+            'phone' => '081200002222',
+            'email' => 'moliplain@example.com',
+            'category' => 'student',
+            'plan_id' => $plan->id,
+            'start_date' => '2026-11-10',
+            'end_date' => '2026-12-10',
+            'status' => 'active',
+            'payment_status' => 'paid',
+            'password' => Hash::make('member123'),
+        ]);
+
+        // Transaksi 1: Selasa, 15 Desember 2026 — Membership + PT Coach Donni (18x)
+        \App\Models\Payment::create([
+            'reference' => 'PAY-TEST-PT-15DEC',
+            'member_id' => $memberA->id,
+            'plan_id' => $plan->id,
+            'personal_trainer_id' => $donni->id,
+            'pt_sessions' => 18,
+            'pt_bonus_sessions' => 2,
+            'package_amount' => 160000,
+            'registration_fee' => 0,
+            'pt_amount' => 1800000,
+            'amount' => 1960000,
+            'status' => 'paid',
+            'method' => 'qris',
+            'paid_at' => '2026-12-15', // Selasa
+            'period_start' => '2026-12-15',
+            'period_end' => '2027-01-15',
+        ]);
+
+        // Transaksi 2: Selasa, 10 November 2026 — Membership Saja (Tanpa PT)
+        \App\Models\Payment::create([
+            'reference' => 'PAY-TEST-MEM-10NOV',
+            'member_id' => $memberB->id,
+            'plan_id' => $plan->id,
+            'personal_trainer_id' => null,
+            'pt_sessions' => null,
+            'pt_bonus_sessions' => 0,
+            'package_amount' => 140000,
+            'registration_fee' => 0,
+            'pt_amount' => 0,
+            'amount' => 140000,
+            'status' => 'paid',
+            'method' => 'cash',
+            'paid_at' => '2026-11-10', // Selasa
+            'period_start' => '2026-11-10',
+            'period_end' => '2026-12-10',
+        ]);
+
+        // 1. Tampilan awal memisahkan harga Paket Membership, Paket PT, Total Biaya, dan Hari/Tanggal/Bulan/Tahun
+        $indexRes = $this->actingAs($admin, 'admin')->get('/admin/payments');
+        $indexRes->assertOk();
+        $indexRes->assertSee('Paket Membership');
+        $indexRes->assertSee('Paket PT');
+        $indexRes->assertSee('Total Biaya');
+        $indexRes->assertSee('Rp 160.000');
+        $indexRes->assertSee('Rp 1.800.000');
+        $indexRes->assertSee('Rp 1.960.000');
+        $indexRes->assertSee('Selasa');
+        $indexRes->assertSee('15 Desember 2026');
+        $indexRes->assertSee('10 November 2026');
+
+        // Ringkasan akumulasi terpisah: Membership 300.000, PT 1.800.000, Total 2.100.000
+        $indexRes->assertSee('Rp 300.000');
+        $indexRes->assertSee('Rp 2.100.000');
+
+        // 2. Filter Pembayaran PT vs Membership Saja (melalui status maupun package_type)
+        $ptOnlyRes = $this->actingAs($admin, 'admin')->get('/admin/payments?package_type=with_pt');
+        $ptOnlyRes->assertOk();
+        $ptOnlyRes->assertSee('PAY-TEST-PT-15DEC');
+        $ptOnlyRes->assertDontSee('PAY-TEST-MEM-10NOV');
+
+        $memViaStatusRes = $this->actingAs($admin, 'admin')->get('/admin/payments?status=membership_only');
+        $memViaStatusRes->assertOk();
+        $memViaStatusRes->assertSee('PAY-TEST-MEM-10NOV');
+        $memViaStatusRes->assertDontSee('PAY-TEST-PT-15DEC');
+
+        // 3. Filter Hari, Tanggal, Bulan, Tahun + filter tersimpan otomatis (persisted) sampai Reset
+        $dateRes = $this->actingAs($admin, 'admin')->get('/admin/payments?status=&package_type=&day_of_week=2&day=15&month=12&year=2026');
+        $dateRes->assertOk();
+        $dateRes->assertSee('PAY-TEST-PT-15DEC');
+        $dateRes->assertDontSee('PAY-TEST-MEM-10NOV');
+        $dateRes->assertSee('Filter Tersimpan Aktif');
+
+        // Kembali ke /admin/payments tanpa query -> filter masih tersimpan dari session
+        $persistedRes = $this->actingAs($admin, 'admin')->get('/admin/payments');
+        $persistedRes->assertOk();
+        $persistedRes->assertSee('PAY-TEST-PT-15DEC');
+        $persistedRes->assertDontSee('PAY-TEST-MEM-10NOV');
+
+        // Reset filter -> menampilkan kembali semua transaksi
+        $resetRes = $this->actingAs($admin, 'admin')->get('/admin/payments?reset=1');
+        $resetRes->assertRedirect('/admin/payments');
+
+        $afterReset = $this->actingAs($admin, 'admin')->get('/admin/payments');
+        $afterReset->assertOk();
+        $afterReset->assertSee('PAY-TEST-PT-15DEC');
+        $afterReset->assertSee('PAY-TEST-MEM-10NOV');
+    }
+
+    public function test_pt_package_expiry_days_late_penalty_and_two_way_reactivation_sync(): void
+    {
+        $this->mock(\App\Services\GoogleSheetsService::class, function ($mock) {
+            $mock->shouldReceive('upsertMember');
+            $mock->shouldReceive('syncFromSheets')->andReturn(['created' => 0, 'updated' => 0, 'skipped' => 0, 'total_sheets' => 0]);
+        });
+
+        $admin = Admin::create([
+            'name' => 'Admin PT Expiry',
+            'email' => 'adminptexp@example.com',
+            'password' => Hash::make('secret123'),
+        ]);
+
+        // 1. Cek default durasi expired: 6 sesi = 21 hari, 12 sesi = 42 hari, 18 sesi = 63 hari
+        $onoy = PersonalTrainer::where('slug', 'onoy')->firstOrFail();
+        $this->assertSame(21, $onoy->findSessionPackage(6)['expiry_days']);
+        $this->assertSame(42, $onoy->findSessionPackage(12)['expiry_days']);
+        $this->assertSame(63, $onoy->findSessionPackage(18)['expiry_days']);
+
+        $this->actingAs($admin, 'admin')->get('/admin/plans?tab=pt')
+            ->assertOk()
+            ->assertSee('Expired 21 hari')
+            ->assertSee('Expired 42 hari')
+            ->assertSee('Expired 63 hari');
+
+        // 2. Cek seluruh tingkatan denda keterlambatan PT
+        $this->assertSame(0, Member::calculatePtLatePenaltyForDays(2));
+        $this->assertSame(25000, Member::calculatePtLatePenaltyForDays(3));
+        $this->assertSame(50000, Member::calculatePtLatePenaltyForDays(7));
+        $this->assertSame(100000, Member::calculatePtLatePenaltyForDays(14));
+        $this->assertSame(150000, Member::calculatePtLatePenaltyForDays(21));
+        $this->assertSame(200000, Member::calculatePtLatePenaltyForDays(30));
+
+        $plan = MembershipPlan::where('is_active', true)->orderBy('duration_months')->firstOrFail();
+        $member = Member::create([
+            'member_code' => '7701',
+            'full_name' => 'Member PT Expired',
+            'phone' => '081277770001',
+            'email' => 'ptexpired@example.com',
+            'category' => 'general',
+            'plan_id' => $plan->id,
+            'personal_trainer_id' => $onoy->id,
+            'pt_sessions' => 12,
+            'pt_bonus_sessions' => 1,
+            'pt_sessions_used' => 3,
+            'pt_started_at' => today()->subDays(52)->toDateString(),
+            'pt_expires_at' => today()->subDays(10)->toDateString(), // Lewat 10 hari -> denda Rp 50.000
+            'start_date' => today()->subDays(15)->toDateString(),
+            'end_date' => today()->addDays(15)->toDateString(),
+            'status' => 'active',
+            'payment_status' => 'paid',
+            'requires_registration_fee' => false,
+            'password' => Hash::make('member123'),
+        ]);
+
+        // 3. Dashboard member menampilkan status expired + denda Rp 50.000
+        $this->actingAs($member, 'member')->get('/dashboard')
+            ->assertOk()
+            ->assertSee('Masa Aktif PT Expired')
+            ->assertSee('Lewat 10 hari')
+            ->assertSee('Denda Rp 50.000')
+            ->assertSee('Aktifkan Kembali PT');
+
+        // 4. Halaman pembayaran member otomatis memuat denda Rp 50.000 saat reaktivasi jasa PT
+        $this->actingAs($member, 'member')->get('/pembayaran')
+            ->assertOk()
+            ->assertSee('Expired 21 hari')
+            ->assertSee('Expired 42 hari')
+            ->assertSee('Expired 63 hari')
+            ->assertSee('Aktifkan Kembali Jasa PT Saat Ini')
+            ->assertSee('Rp 50.000');
+
+        $this->actingAs($member, 'member')->post('/pembayaran', [
+            'plan_id' => $plan->id,
+            'pt_selection' => 'reactivate',
+            'method' => 'qris',
+        ])->assertRedirect('/pembayaran');
+
+        $reactivationPay = \App\Models\Payment::where('member_id', $member->id)->where('status', 'pending')->firstOrFail();
+        $this->assertSame(0, $reactivationPay->pt_amount);
+        $this->assertSame(50000, $reactivationPay->pt_penalty_amount);
+        $this->assertSame($plan->general_price + 50000, $reactivationPay->amount);
+
+        // Admin melihat denda di Pembayaran Admin dan menyetujui pembayaran
+        $this->actingAs($admin, 'admin')->get('/admin/payments')
+            ->assertOk()
+            ->assertSee('Denda PT Rp 50.000');
+
+        $this->actingAs($admin, 'admin')->patch("/admin/payments/{$reactivationPay->id}/approve")
+            ->assertSessionHas('success');
+
+        $member->refresh();
+        // Sisa sesi sebelumnya (3 sudah selesai dari 13) tetap terjaga dan masa aktif PT diperbarui 42 hari
+        $this->assertSame(3, $member->pt_sessions_used);
+        $this->assertFalse($member->is_pt_expired);
+        $this->assertSame(today()->addDays(42)->toDateString(), $member->pt_expires_at->toDateString());
+
+        $this->actingAs($member, 'member')->get('/dashboard')
+            ->assertOk()
+            ->assertSee('42 hari tersisa');
+
+        // 5. Dua arah Admin -> Member: Admin ubah masa aktif PT ke 21 hari lewat lalu (expired 21 hari -> denda Rp 150.000)
+        $this->actingAs($admin, 'admin')->put("/admin/members/{$member->id}", [
+            'full_name' => $member->full_name,
+            'phone' => $member->phone,
+            'email' => $member->email,
+            'category' => $member->category,
+            'plan_id' => $plan->id,
+            'pt_selection' => $onoy->id . ':12',
+            'pt_sessions_used' => 3,
+            'pt_started_at' => today()->subDays(63)->toDateString(),
+            'pt_expires_at' => today()->subDays(21)->toDateString(),
+            'start_date' => $member->start_date->toDateString(),
+            'end_date' => $member->end_date->toDateString(),
+            'status' => 'active',
+            'payment_status' => 'paid',
+        ])->assertRedirect(route('admin.members.show', $member));
+
+        $this->actingAs($member->fresh(), 'member')->get('/dashboard')
+            ->assertOk()
+            ->assertSee('Lewat 21 hari')
+            ->assertSee('Denda Rp 150.000');
+    }
+
+    public function test_pt_expiry_and_overdue_reminders_in_admin_and_member_dashboard(): void
+    {
+        $this->mock(\App\Services\GoogleSheetsService::class, function ($mock) {
+            $mock->shouldReceive('syncFromSheets')->andReturn(['created' => 0, 'updated' => 0, 'skipped' => 0, 'total_sheets' => 0]);
+        });
+
+        config(['services.fonnte.token' => 'test-fonnte-token']);
+        Http::fake([
+            'https://api.fonnte.com/send' => Http::response(['status' => true], 200),
+        ]);
+
+        $admin = Admin::create([
+            'name' => 'Admin Reminder PT',
+            'email' => 'adminrempt@example.com',
+            'password' => Hash::make('secret123'),
+        ]);
+
+        $plan = MembershipPlan::where('is_active', true)->orderBy('duration_months')->firstOrFail();
+        $wendi = PersonalTrainer::where('slug', 'wendi')->firstOrFail();
+        $donni = PersonalTrainer::where('slug', 'donni')->firstOrFail();
+
+        // Member 1: PT habis 3 hari lagi (membership masih 30 hari lagi)
+        $mExpiring3 = Member::create([
+            'member_code' => '6601',
+            'full_name' => 'Member PT H-3',
+            'phone' => '081266660001',
+            'email' => 'pth3@example.com',
+            'category' => 'general',
+            'plan_id' => $plan->id,
+            'personal_trainer_id' => $wendi->id,
+            'pt_sessions' => 6,
+            'pt_bonus_sessions' => 0,
+            'pt_sessions_used' => 2,
+            'pt_started_at' => today()->subDays(18)->toDateString(),
+            'pt_expires_at' => today()->addDays(3)->toDateString(),
+            'start_date' => today()->toDateString(),
+            'end_date' => today()->addDays(30)->toDateString(),
+            'status' => 'active',
+            'payment_status' => 'paid',
+            'password' => Hash::make('member123'),
+        ]);
+
+        // Member 2: PT lewat 14 hari (denda Rp 100.000)
+        $mOverdue14 = Member::create([
+            'member_code' => '6602',
+            'full_name' => 'Member PT Lewat 14',
+            'phone' => '081266660002',
+            'email' => 'ptl14@example.com',
+            'category' => 'general',
+            'plan_id' => $plan->id,
+            'personal_trainer_id' => $donni->id,
+            'pt_sessions' => 12,
+            'pt_bonus_sessions' => 1,
+            'pt_sessions_used' => 4,
+            'pt_started_at' => today()->subDays(56)->toDateString(),
+            'pt_expires_at' => today()->subDays(14)->toDateString(),
+            'start_date' => today()->toDateString(),
+            'end_date' => today()->addDays(30)->toDateString(),
+            'status' => 'active',
+            'payment_status' => 'paid',
+            'password' => Hash::make('member123'),
+        ]);
+
+        // Member 3: PT lewat 32 hari (masuk >=30 hari, denda Rp 200.000)
+        $mOverdue32 = Member::create([
+            'member_code' => '6603',
+            'full_name' => 'Member PT Lewat 32',
+            'phone' => '081266660003',
+            'email' => 'ptl32@example.com',
+            'category' => 'general',
+            'plan_id' => $plan->id,
+            'personal_trainer_id' => $wendi->id,
+            'pt_sessions' => 18,
+            'pt_bonus_sessions' => 0,
+            'pt_sessions_used' => 5,
+            'pt_started_at' => today()->subDays(95)->toDateString(),
+            'pt_expires_at' => today()->subDays(32)->toDateString(),
+            'start_date' => today()->toDateString(),
+            'end_date' => today()->addDays(30)->toDateString(),
+            'status' => 'active',
+            'payment_status' => 'paid',
+            'password' => Hash::make('member123'),
+        ]);
+
+        // 1. Dashboard Member menampilkan reminder 3 hari lagi habis
+        $this->actingAs($mExpiring3, 'member')->get('/dashboard')
+            ->assertOk()
+            ->assertSee('Pengingat Sesi PT:')
+            ->assertSee('tinggal')
+            ->assertSee('3 hari lagi')
+            ->assertSee('Perpanjang Sesi PT');
+
+        // 2. Halaman Reminder Admin menampilkan kartu & filter H-3 dan Lewat 3/7/14/21/30 hari
+        $this->actingAs($admin, 'admin')->get('/admin/analytics?category=pt_expiring&pt_expiring_days=3')
+            ->assertOk()
+            ->assertSee('Reminder PT Segera Habis')
+            ->assertSee('Reminder PT Lewat Expired')
+            ->assertSee('Member PT H-3')
+            ->assertSee('Coach Wendi')
+            ->assertSee('tinggal 3 hari lagi')
+            ->assertDontSee('Member PT Lewat 14');
+
+        $this->actingAs($admin, 'admin')->get('/admin/analytics?category=pt_expired&pt_overdue_days=14')
+            ->assertOk()
+            ->assertSee('Member PT Lewat 14')
+            ->assertSee('Member PT Lewat 32')
+            ->assertSee('sudah lewat dari 14 hari')
+            ->assertSee('Denda Rp 100.000')
+            ->assertDontSee('Member PT H-3');
+
+        $this->actingAs($admin, 'admin')->get('/admin/analytics?category=pt_expired&pt_overdue_days=30')
+            ->assertOk()
+            ->assertSee('Member PT Lewat 32')
+            ->assertDontSee('Member PT Lewat 14');
+
+        // 3. Kirim reminder WhatsApp PT (reminder_type=pt) berhasil meski end_date membership masih 30 hari
+        $this->actingAs($admin, 'admin')->post('/admin/analytics/send-reminder', [
+            'member_id' => $mOverdue14->id,
+            'reminder_type' => 'pt',
+            'message' => 'Halo Member PT Lewat 14, apakah mau diperpanjang sesi PT bersama Coach Donni karena sudah lewat dari 14 hari?',
+        ])->assertSessionHas('success');
+
+        Http::assertSent(function ($request) {
+            return $request->url() === 'https://api.fonnte.com/send'
+                && $request['target'] === '081266660002'
+                && str_contains($request['message'], 'Coach Donni');
+        });
+    }
 }

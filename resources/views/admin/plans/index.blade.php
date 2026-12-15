@@ -56,7 +56,7 @@
     }
     .pt-pkg-row {
         display: grid;
-        grid-template-columns: 0.8fr 0.8fr 1.2fr auto;
+        grid-template-columns: 0.7fr 0.7fr 0.85fr 1.15fr auto;
         gap: 8px;
         align-items: center;
     }
@@ -193,6 +193,17 @@
 
 {{-- ═══ PANEL 2: PAKET PERSONAL TRAINER (PT) ═══ --}}
 <div id="panelPt" style="{{ $activeTab === 'pt' ? '' : 'display:none;' }}">
+    <div style="background:rgba(41,194,236,0.06);border:1px solid rgba(41,194,236,0.28);padding:12px 16px;margin-bottom:16px;font-size:11px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:center;">
+        <div>
+            <strong style="color:var(--cyan);">Masa Aktif Standar PT:</strong>
+            <span style="color:var(--text);">6 sesi = <strong>21 hari</strong> · 12 sesi = <strong>42 hari</strong> · 18 sesi = <strong>63 hari</strong></span>
+        </div>
+        <div style="color:var(--muted);">
+            <strong style="color:#fbbf24;">Denda Reaktivasi Lewat Expired PT:</strong>
+            &ge;3 hari Rp 25.000 · &ge;7 hari Rp 50.000 · &ge;14 hari Rp 100.000 · &ge;21 hari Rp 150.000 · &ge;30 hari Rp 200.000
+        </div>
+    </div>
+
     <div class="plans-split-grid">
         {{-- Add PT Form --}}
         <div style="background:var(--card);border:1px solid var(--line);padding:22px;">
@@ -223,14 +234,15 @@
                         <label style="margin:0;">Paket Sesi &amp; Harga (Rp) *</label>
                         <button type="button" class="btn btn-outline btn-sm" onclick="addPtPackageRow('addPtPkgRows')">+ Tambah Sesi</button>
                     </div>
-                    <div style="display:grid;grid-template-columns:0.8fr 0.8fr 1.2fr auto;gap:8px;color:var(--muted);font-size:9px;text-transform:uppercase;letter-spacing:.06em;margin-bottom:2px;">
-                        <span>Sesi</span><span>Free Bonus</span><span>Harga (Rp)</span><span></span>
+                    <div style="display:grid;grid-template-columns:0.7fr 0.7fr 0.85fr 1.15fr auto;gap:8px;color:var(--muted);font-size:9px;text-transform:uppercase;letter-spacing:.06em;margin-bottom:2px;">
+                        <span>Sesi</span><span>Free</span><span>Expired (Hari)</span><span>Harga (Rp)</span><span></span>
                     </div>
                     <div id="addPtPkgRows" class="pt-pkg-rows">
-                        @foreach([['sessions' => 6, 'bonus' => 0, 'price' => 600000], ['sessions' => 12, 'bonus' => 1, 'price' => 1200000], ['sessions' => 18, 'bonus' => 2, 'price' => 1800000]] as $idx => $defaultPkg)
+                        @foreach([['sessions' => 6, 'bonus' => 0, 'expiry' => 21, 'price' => 600000], ['sessions' => 12, 'bonus' => 1, 'expiry' => 42, 'price' => 1200000], ['sessions' => 18, 'bonus' => 2, 'expiry' => 63, 'price' => 1800000]] as $idx => $defaultPkg)
                         <div class="pt-pkg-row">
                             <input type="number" name="packages[{{ $idx }}][sessions]" class="form-control" value="{{ $defaultPkg['sessions'] }}" min="1" placeholder="6" required>
                             <input type="number" name="packages[{{ $idx }}][bonus_sessions]" class="form-control" value="{{ $defaultPkg['bonus'] }}" min="0" placeholder="0">
+                            <input type="number" name="packages[{{ $idx }}][expiry_days]" class="form-control" value="{{ $defaultPkg['expiry'] }}" min="1" max="365" placeholder="21" required>
                             <input type="number" name="packages[{{ $idx }}][price]" class="form-control" value="{{ $defaultPkg['price'] }}" min="0" placeholder="600000" required>
                             <button type="button" class="btn btn-red btn-sm" onclick="removePtPackageRow(this)" title="Hapus baris">×</button>
                         </div>
@@ -289,12 +301,16 @@
                         <td>
                             <div style="display:grid;gap:4px;font-size:11px;">
                                 @foreach(($trainer->session_packages ?? []) as $pkg)
+                                @php
+                                    $pkgExp = (int) ($pkg['expiry_days'] ?? \App\Models\PersonalTrainer::defaultExpiryDaysForSessions((int) $pkg['sessions']));
+                                @endphp
                                 <div style="display:flex;justify-content:space-between;gap:12px;white-space:nowrap;">
                                     <span>
                                         {{ $pkg['sessions'] }}x sesi
                                         @if(!empty($pkg['bonus_sessions']))
                                         <small style="color:#4ade80;">(free {{ $pkg['bonus_sessions'] }} sesi)</small>
                                         @endif
+                                        <small style="color:var(--muted);">• Expired {{ $pkgExp }} hari</small>
                                     </span>
                                     <strong style="color:var(--cyan);">Rp {{ number_format((int) $pkg['price'], 0, ',', '.') }}</strong>
                                 </div>
@@ -380,8 +396,8 @@
                     <label style="margin:0;">Paket Sesi &amp; Harga (Rp) *</label>
                     <button type="button" class="btn btn-outline btn-sm" onclick="addPtPackageRow('editPtPkgRows')">+ Tambah Sesi</button>
                 </div>
-                <div style="display:grid;grid-template-columns:0.8fr 0.8fr 1.2fr auto;gap:8px;color:var(--muted);font-size:9px;text-transform:uppercase;letter-spacing:.06em;margin-bottom:2px;">
-                    <span>Sesi</span><span>Free Bonus</span><span>Harga (Rp)</span><span></span>
+                <div style="display:grid;grid-template-columns:0.7fr 0.7fr 0.85fr 1.15fr auto;gap:8px;color:var(--muted);font-size:9px;text-transform:uppercase;letter-spacing:.06em;margin-bottom:2px;">
+                    <span>Sesi</span><span>Free</span><span>Expired (Hari)</span><span>Harga (Rp)</span><span></span>
                 </div>
                 <div id="editPtPkgRows" class="pt-pkg-rows"></div>
             </div>
@@ -423,26 +439,36 @@ function switchPlansTab(tab) {
     }
 }
 
-function buildPtPackageRow(sessions, bonus, price) {
+function defaultPtExpiryDays(sessions) {
+    const s = Number(sessions || 0);
+    if (s === 6) return 21;
+    if (s === 12) return 42;
+    if (s === 18) return 63;
+    return Math.max(7, Math.round(s * 3.5));
+}
+
+function buildPtPackageRow(sessions, bonus, expiryDays, price) {
     const idx = ptRowCounter++;
     const row = document.createElement('div');
     row.className = 'pt-pkg-row';
     row.innerHTML =
         '<input type="number" name="packages[' + idx + '][sessions]" class="form-control" min="1" required>' +
         '<input type="number" name="packages[' + idx + '][bonus_sessions]" class="form-control" min="0">' +
+        '<input type="number" name="packages[' + idx + '][expiry_days]" class="form-control" min="1" max="365" required>' +
         '<input type="number" name="packages[' + idx + '][price]" class="form-control" min="0" required>' +
         '<button type="button" class="btn btn-red btn-sm" onclick="removePtPackageRow(this)" title="Hapus baris">×</button>';
     const inputs = row.querySelectorAll('input');
     inputs[0].value = sessions ?? '';
     inputs[1].value = bonus ?? 0;
-    inputs[2].value = price ?? '';
+    inputs[2].value = expiryDays || (sessions ? defaultPtExpiryDays(sessions) : 21);
+    inputs[3].value = price ?? '';
     return row;
 }
 
 function addPtPackageRow(containerId) {
     const container = document.getElementById(containerId);
     if (container) {
-        container.appendChild(buildPtPackageRow('', 0, ''));
+        container.appendChild(buildPtPackageRow('', 0, 21, ''));
     }
 }
 
@@ -480,9 +506,9 @@ function openTrainerEdit(btn) {
     container.innerHTML = '';
     const pkgs = Array.isArray(trainer.session_packages) && trainer.session_packages.length
         ? trainer.session_packages
-        : [{ sessions: 6, bonus_sessions: 0, price: 600000 }];
+        : [{ sessions: 6, bonus_sessions: 0, expiry_days: 21, price: 600000 }];
     pkgs.forEach(function (pkg) {
-        container.appendChild(buildPtPackageRow(pkg.sessions, pkg.bonus_sessions || 0, pkg.price));
+        container.appendChild(buildPtPackageRow(pkg.sessions, pkg.bonus_sessions || 0, pkg.expiry_days || defaultPtExpiryDays(pkg.sessions), pkg.price));
     });
 }
 function closeTrainerEdit() { document.getElementById('editTrainerModal').style.display = 'none'; }

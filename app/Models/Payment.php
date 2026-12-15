@@ -15,9 +15,11 @@ class Payment extends Model
         'personal_trainer_id',
         'pt_sessions',
         'pt_bonus_sessions',
+        'pt_expiry_days',
         'package_amount',
         'registration_fee',
         'pt_amount',
+        'pt_penalty_amount',
         'amount',
         'status',
         'method',
@@ -39,7 +41,9 @@ class Payment extends Model
         'registration_fee' => 'integer',
         'pt_sessions' => 'integer',
         'pt_bonus_sessions' => 'integer',
+        'pt_expiry_days' => 'integer',
         'pt_amount' => 'integer',
+        'pt_penalty_amount' => 'integer',
         'amount' => 'integer',
     ];
 
@@ -65,7 +69,46 @@ class Payment extends Model
 
     public function getEffectivePackageAmountAttribute(): int
     {
-        return $this->package_amount ?? max(0, (int) $this->amount - (int) $this->registration_fee - (int) $this->pt_amount);
+        return $this->package_amount ?? max(0, (int) $this->amount - (int) $this->registration_fee - (int) $this->pt_amount - (int) $this->pt_penalty_amount);
+    }
+
+    public function getDisplayDateAttribute(): ?\Illuminate\Support\Carbon
+    {
+        return $this->paid_at ?? $this->created_at;
+    }
+
+    public function getDisplayDayNameAttribute(): ?string
+    {
+        $date = $this->display_date;
+        if (!$date) {
+            return null;
+        }
+
+        return [
+            1 => 'Senin',
+            2 => 'Selasa',
+            3 => 'Rabu',
+            4 => 'Kamis',
+            5 => 'Jumat',
+            6 => 'Sabtu',
+            7 => 'Minggu',
+        ][$date->dayOfWeekIso] ?? null;
+    }
+
+    public function getDisplayFullDateAttribute(): ?string
+    {
+        $date = $this->display_date;
+        if (!$date) {
+            return null;
+        }
+
+        $months = [
+            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+        ];
+
+        return $date->day . ' ' . ($months[$date->month] ?? $date->format('F')) . ' ' . $date->year;
     }
 
     public function getStatusLabelAttribute(): string

@@ -98,6 +98,8 @@ class MemberManageController extends Controller
             'plan_id'          => 'required|exists:membership_plans,id',
             'pt_selection'     => 'nullable|string',
             'pt_sessions_used' => 'nullable|integer|min:0',
+            'pt_started_at'    => 'nullable|date',
+            'pt_expires_at'    => 'nullable|date',
             'start_date'       => 'required|date',
             'payment_status' => 'required|in:paid,unpaid',
             'notes'          => 'nullable|string',
@@ -123,6 +125,8 @@ class MemberManageController extends Controller
             'personal_trainer_id' => $pt['trainer_id'],
             'pt_sessions'         => $pt['sessions'],
             'pt_bonus_sessions'   => $pt['bonus_sessions'],
+            'pt_started_at'       => $pt['trainer_id'] ? $start->toDateString() : null,
+            'pt_expires_at'       => $pt['trainer_id'] ? $start->copy()->addDays($pt['expiry_days'])->toDateString() : null,
             'password'            => Hash::make($temporaryPassword),
             'end_date'            => $end->toDateString(),
             'status'              => $status,
@@ -139,9 +143,11 @@ class MemberManageController extends Controller
                 'personal_trainer_id' => $pt['trainer_id'],
                 'pt_sessions'         => $pt['sessions'],
                 'pt_bonus_sessions'   => $pt['bonus_sessions'],
+                'pt_expiry_days'      => $pt['expiry_days'] ?: null,
                 'package_amount'      => $price,
                 'registration_fee'    => 0,
                 'pt_amount'           => $ptAmount,
+                'pt_penalty_amount'   => 0,
                 'amount'              => $price + $ptAmount,
                 'status'              => 'paid',
                 'method'              => 'cash',
@@ -190,6 +196,8 @@ class MemberManageController extends Controller
             'plan_id'          => 'required|exists:membership_plans,id',
             'pt_selection'     => 'nullable|string',
             'pt_sessions_used' => 'nullable|integer|min:0',
+            'pt_started_at'    => 'nullable|date',
+            'pt_expires_at'    => 'nullable|date',
             'start_date'       => 'required|date',
             'end_date'       => 'required|date|after_or_equal:start_date',
             'status'         => 'required|in:active,expiring,expired,pending',
@@ -211,11 +219,37 @@ class MemberManageController extends Controller
 
             if ($pt['trainer_id'] === null) {
                 $data['pt_sessions_used'] = 0;
-            } elseif (array_key_exists('pt_sessions_used', $data) && $data['pt_sessions_used'] !== null) {
-                $maxTotal = (int) $pt['sessions'] + (int) $pt['bonus_sessions'];
-                $data['pt_sessions_used'] = min($maxTotal, max(0, (int) $data['pt_sessions_used']));
-            } elseif ($ptChanged) {
-                $data['pt_sessions_used'] = 0;
+                $data['pt_started_at'] = null;
+                $data['pt_expires_at'] = null;
+            } else {
+                if (array_key_exists('pt_sessions_used', $data) && $data['pt_sessions_used'] !== null) {
+                    $maxTotal = (int) $pt['sessions'] + (int) $pt['bonus_sessions'];
+                    $data['pt_sessions_used'] = min($maxTotal, max(0, (int) $data['pt_sessions_used']));
+                } elseif ($ptChanged) {
+                    $data['pt_sessions_used'] = 0;
+                }
+
+                $submittedPtStart = $data['pt_started_at'] ?? null;
+                $submittedPtEnd = $data['pt_expires_at'] ?? null;
+
+                if ($ptChanged && empty($submittedPtEnd)) {
+                    $ptStartDate = $submittedPtStart ? Carbon::parse($submittedPtStart) : today();
+                    $data['pt_started_at'] = $ptStartDate->toDateString();
+                    $data['pt_expires_at'] = $ptStartDate->copy()->addDays($pt['expiry_days'])->toDateString();
+                } else {
+                    if ($submittedPtStart) {
+                        $data['pt_started_at'] = $submittedPtStart;
+                    } elseif (!$member->pt_started_at) {
+                        $data['pt_started_at'] = today()->toDateString();
+                    }
+
+                    if ($submittedPtEnd) {
+                        $data['pt_expires_at'] = $submittedPtEnd;
+                    } elseif (!$member->pt_expires_at) {
+                        $baseStart = Carbon::parse($data['pt_started_at']);
+                        $data['pt_expires_at'] = $baseStart->copy()->addDays($pt['expiry_days'])->toDateString();
+                    }
+                }
             }
         } elseif (array_key_exists('pt_sessions_used', $data) && $data['pt_sessions_used'] !== null) {
             $maxTotal = $member->pt_total_sessions;

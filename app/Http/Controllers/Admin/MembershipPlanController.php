@@ -118,6 +118,7 @@ class MembershipPlanController extends Controller
             'packages'                    => 'required|array|min:1',
             'packages.*.sessions'         => 'required|integer|min:1|max:200',
             'packages.*.bonus_sessions'   => 'nullable|integer|min:0|max:50',
+            'packages.*.expiry_days'      => 'nullable|integer|min:1|max:365',
             'packages.*.price'            => 'required|integer|min:0',
         ], [
             'name.required'               => 'Nama Coach wajib diisi.',
@@ -149,9 +150,11 @@ class MembershipPlanController extends Controller
                     'packages' => "Jumlah {$sessions}x sesi tidak boleh duplikat untuk satu coach.",
                 ]);
             }
+            $expiryDays = (int) ($pkg['expiry_days'] ?? 0);
             $packagesBySession[$sessions] = [
                 'sessions'       => $sessions,
                 'bonus_sessions' => (int) ($pkg['bonus_sessions'] ?? 0),
+                'expiry_days'    => $expiryDays > 0 ? $expiryDays : PersonalTrainer::defaultExpiryDaysForSessions($sessions),
                 'price'          => (int) $pkg['price'],
             ];
         }

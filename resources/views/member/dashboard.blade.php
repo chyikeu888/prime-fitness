@@ -129,7 +129,7 @@
             </div>
 
             @if($member->personalTrainer)
-            <div class="member-pt-banner {{ $member->is_pt_ended ? 'member-pt-banner--ended' : '' }}" id="memberPtBanner">
+            <div class="member-pt-banner {{ ($member->is_pt_ended || $member->is_pt_expired) ? 'member-pt-banner--ended' : '' }}" id="memberPtBanner">
                 <div class="member-pt-left">
                     <span class="member-pt-badge">{{ $member->using_pt_label }}</span>
                     <span class="member-pt-coach">{{ $member->personalTrainer->name }}</span>
@@ -137,11 +137,52 @@
                     <span class="member-pt-sessions">• {{ $member->pt_session_label }}</span>
                     <span class="member-pt-sessions {{ $member->is_pt_ended ? 'member-pt-sessions--ended' : '' }}">• {{ $member->pt_session_status_text }}</span>
                     @endif
+                    @if($member->pt_expires_at)
+                        @if($member->is_pt_expired)
+                        <span class="member-pt-sessions member-pt-sessions--ended">
+                            • Masa Aktif PT Expired ({{ $member->pt_expires_at->format('d M Y') }} · Lewat {{ $member->pt_overdue_days }} hari{{ $member->pt_reactivation_penalty > 0 ? ' · Denda Rp ' . number_format($member->pt_reactivation_penalty, 0, ',', '.') : '' }})
+                        </span>
+                        @else
+                        <span class="member-pt-sessions">
+                            • Masa Aktif PT s/d {{ $member->pt_expires_at->format('d M Y') }} ({{ $member->pt_days_remaining }} hari tersisa)
+                        </span>
+                        @endif
+                    @endif
                 </div>
-                <span class="member-pt-status {{ $member->is_pt_ended ? 'member-pt-status--ended' : '' }}">
-                    {{ $member->is_pt_ended ? 'Sesi Selesai (' . $member->pt_sessions_completed . '/' . $member->pt_total_sessions . ')' : 'Personal Trainer Aktif' }}
+                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                    @if($member->is_pt_expired)
+                    <a href="{{ route('member.payments') }}" style="font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#04202a;background:#fbbf24;padding:5px 10px;text-decoration:none;">
+                        Aktifkan Kembali PT
+                    </a>
+                    @elseif($member->pt_expires_at && $member->pt_days_remaining <= 3)
+                    <a href="{{ route('member.payments') }}" style="font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#04202a;background:var(--cyan);padding:5px 10px;text-decoration:none;">
+                        Perpanjang Sesi PT
+                    </a>
+                    @endif
+                    <span class="member-pt-status {{ ($member->is_pt_ended || $member->is_pt_expired) ? 'member-pt-status--ended' : '' }}">
+                        @if($member->is_pt_expired)
+                            PT Expired ({{ $member->pt_overdue_days }} Hari)
+                        @elseif($member->pt_expires_at && $member->pt_days_remaining <= 3)
+                            Segera Berakhir ({{ $member->pt_days_remaining }} Hari Lagi)
+                        @elseif($member->is_pt_ended)
+                            Sesi Selesai ({{ $member->pt_sessions_completed }}/{{ $member->pt_total_sessions }})
+                        @else
+                            Personal Trainer Aktif
+                        @endif
+                    </span>
+                </div>
+            </div>
+            @if($member->pt_expires_at && ($member->is_pt_expired || $member->pt_days_remaining <= 3))
+            <div style="margin-top:10px;padding:10px 16px;background:rgba(245,158,11,0.09);border:1px solid rgba(245,158,11,0.35);color:#fde68a;font-size:12px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+                <span>
+                    @if($member->is_pt_expired)
+                        <strong>Pengingat Sesi PT:</strong> Sesi PT bersama <strong>{{ $member->personalTrainer->name }}</strong> sudah lewat <strong>{{ $member->pt_overdue_days }} hari</strong> ({{ $member->pt_expires_at->format('d M Y') }}). Apakah Anda ingin memperpanjang / mengaktifkan kembali?{{ $member->pt_reactivation_penalty > 0 ? ' (Denda Rp ' . number_format($member->pt_reactivation_penalty, 0, ',', '.') . ')' : '' }}
+                    @else
+                        <strong>Pengingat Sesi PT:</strong> Masa aktif sesi PT bersama <strong>{{ $member->personalTrainer->name }}</strong> tinggal <strong>{{ $member->pt_days_remaining }} hari lagi</strong> (berakhir {{ $member->pt_expires_at->format('d M Y') }}). Apakah Anda ingin memperpanjang sesi PT?
+                    @endif
                 </span>
             </div>
+            @endif
             @endif
 
             <div class="membership-includes" style="display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);">

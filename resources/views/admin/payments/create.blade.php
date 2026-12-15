@@ -69,6 +69,11 @@
         'label'                 => $m->full_name . ' (' . $m->member_code . ')',
         'category'              => $m->category,
         'needs_registration_fee'=> $m->shouldPayRegistrationFee(),
+        'is_pt_expired'         => $m->is_pt_expired,
+        'pt_overdue_days'       => $m->pt_overdue_days,
+        'pt_penalty'            => $m->pt_reactivation_penalty,
+        'pt_name'               => $m->personalTrainer?->name,
+        'pt_remaining'          => $m->pt_remaining_sessions,
     ])->values();
 @endphp
 
@@ -119,15 +124,19 @@
             $preselectedPt = old('pt_selection', ($preselectedMember?->personal_trainer_id && $preselectedMember?->pt_sessions) ? ($preselectedMember->personal_trainer_id . ':' . $preselectedMember->pt_sessions) : 'none');
         @endphp
         <select name="pt_selection" id="adminPtSelect" class="form-control">
-            <option value="none" data-pt-price="0" {{ $preselectedPt === 'none' ? 'selected' : '' }}>Tidak Memakai PT (Rp 0)</option>
+            <option value="none" data-pt-price="0" data-applies-penalty="0" {{ $preselectedPt === 'none' ? 'selected' : '' }}>Tidak Memakai PT (Rp 0)</option>
+            <option value="reactivate" id="adminPtReactivateOption" data-pt-price="0" data-applies-penalty="1" style="{{ ($preselectedMember && $preselectedMember->is_pt_expired) ? '' : 'display:none;' }}" {{ ($preselectedMember && $preselectedMember->is_pt_expired) ? 'selected' : '' }}>
+                Aktifkan Kembali PT Saat Ini (Bayar Denda Keterlambatan Saja)
+            </option>
             @foreach($trainers as $trainer)
                 @foreach(($trainer->session_packages ?? []) as $pkg)
                     @php
                         $ptVal = $trainer->id . ':' . $pkg['sessions'];
                         $sesiLabel = \App\Models\PersonalTrainer::formatSessionLabel((int) $pkg['sessions'], (int) ($pkg['bonus_sessions'] ?? 0));
+                        $pkgExp = (int) ($pkg['expiry_days'] ?? \App\Models\PersonalTrainer::defaultExpiryDaysForSessions((int) $pkg['sessions']));
                     @endphp
-                    <option value="{{ $ptVal }}" data-pt-price="{{ (int) $pkg['price'] }}" {{ $preselectedPt === $ptVal ? 'selected' : '' }}>
-                        {{ $trainer->name }} — {{ $sesiLabel }} (Rp {{ number_format((int) $pkg['price'], 0, ',', '.') }})
+                    <option value="{{ $ptVal }}" data-pt-price="{{ (int) $pkg['price'] }}" data-applies-penalty="1" {{ (!($preselectedMember && $preselectedMember->is_pt_expired) && $preselectedPt === $ptVal) ? 'selected' : '' }}>
+                        {{ $trainer->name }} — {{ $sesiLabel }} • Expired {{ $pkgExp }} hari (Rp {{ number_format((int) $pkg['price'], 0, ',', '.') }})
                     </option>
                 @endforeach
             @endforeach
@@ -141,6 +150,10 @@
         <div id="adminPtFeeRow" style="display:none;justify-content:space-between;margin-bottom:6px;">
             <span style="color:var(--muted);">Biaya Personal Trainer</span>
             <strong id="adminPtPriceText" style="color:var(--cyan);">Rp 0</strong>
+        </div>
+        <div id="adminPtPenaltyRow" style="display:none;justify-content:space-between;margin-bottom:6px;">
+            <span style="color:#fbbf24;" id="adminPtPenaltyLabel">Denda Reaktivasi PT</span>
+            <strong id="adminPtPenaltyText" style="color:#fbbf24;">Rp 0</strong>
         </div>
         <div id="adminRegFeeRow" style="display:none;justify-content:space-between;margin-bottom:6px;">
             <span style="color:var(--muted);">Biaya Pendaftaran (Member Baru Website)</span>
@@ -208,6 +221,10 @@ document.addEventListener('DOMContentLoaded', function () {
     const pkgPriceEl = document.getElementById('adminPackagePriceText');
     const ptFeeRowEl = document.getElementById('adminPtFeeRow');
     const ptPriceEl = document.getElementById('adminPtPriceText');
+    const ptPenaltyRowEl = document.getElementById('adminPtPenaltyRow');
+    const ptPenaltyLabelEl = document.getElementById('adminPtPenaltyLabel');
+    const ptPenaltyTextEl = document.getElementById('adminPtPenaltyText');
+    const ptReactivateOpt = document.getElementById('adminPtReactivateOption');
     const regFeeRowEl = document.getElementById('adminRegFeeRow');
     const totalPriceEl = document.getElementById('adminTotalPriceText');
     let selectedLabel = searchEl ? searchEl.value : '';
@@ -225,10 +242,19 @@ document.addEventListener('DOMContentLoaded', function () {
         const hasPlan = selectedOpt && selectedOpt.value !== '';
         const selectedPtOpt = ptSelectEl ? ptSelectEl.options[ptSelectEl.selectedIndex] : null;
         const ptFee = selectedPtOpt ? (Number(selectedPtOpt.dataset.ptPrice || 0) || 0) : 0;
+        const appliesPenalty = selectedPtOpt && selectedPtOpt.dataset.appliesPenalty === '1';
+        const isPtExpired = selectedMember ? Boolean(selectedMember.is_pt_expired) : false;
+        if (ptReactivateOpt) {
+            ptReactivateOpt.style.display = isPtExpired ? '' : 'none';
+            if (isPtExpired && selectedMember.pt_name) {
+                ptReactivateOpt.textContent = 'Aktifkan Kembali ' + selectedMember.pt_name + ' (Sisa ' + (selectedMember.pt_remaining || 0) + 'x sesi — Denda Saja)';
+            }
+        }
+        const ptPenalty = (appliesPenalty && isPtExpired && selectedMember) ? (Number(selectedMember.pt_penalty || 0) || 0) : 0;
         const needsRegFee = selectedMember ? Boolean(selectedMember.needs_registration_fee) : false;
         const regFee = needsRegFee ? 25000 : 0;
 
-        if (!hasPlan && !needsRegFee && ptFee === 0) {
+        if (!hasPlan && !needsRegFee && ptFee === 0 && ptPenalty === 0) {
             feeBoxEl.style.display = 'none';
             return;
         }
@@ -237,11 +263,11 @@ document.addEventListener('DOMContentLoaded', function () {
         if (hasPlan) {
             const isStudent = selectedMember && selectedMember.category === 'student';
             pkgPrice = Number(isStudent ? selectedOpt.dataset.studentPrice : selectedOpt.dataset.generalPrice) || 0;
-            amountInputEl.value = pkgPrice + regFee + ptFee;
+            amountInputEl.value = pkgPrice + regFee + ptFee + ptPenalty;
         } else {
-            pkgPrice = Math.max(0, (Number(amountInputEl.value) || 0) - regFee - ptFee);
-            if (ptFee > 0 && Number(amountInputEl.value || 0) < ptFee + regFee) {
-                amountInputEl.value = pkgPrice + regFee + ptFee;
+            pkgPrice = Math.max(0, (Number(amountInputEl.value) || 0) - regFee - ptFee - ptPenalty);
+            if ((ptFee + ptPenalty) > 0 && Number(amountInputEl.value || 0) < ptFee + ptPenalty + regFee) {
+                amountInputEl.value = pkgPrice + regFee + ptFee + ptPenalty;
             }
         }
 
@@ -249,8 +275,15 @@ document.addEventListener('DOMContentLoaded', function () {
         if (pkgPriceEl) pkgPriceEl.textContent = formatRp(pkgPrice);
         if (ptFeeRowEl) ptFeeRowEl.style.display = ptFee > 0 ? 'flex' : 'none';
         if (ptPriceEl) ptPriceEl.textContent = formatRp(ptFee);
+        if (ptPenaltyRowEl) ptPenaltyRowEl.style.display = ptPenalty > 0 ? 'flex' : 'none';
+        if (ptPenaltyLabelEl) {
+            ptPenaltyLabelEl.textContent = selectedMember && selectedMember.pt_overdue_days
+                ? 'Denda Reaktivasi PT (Lewat ' + selectedMember.pt_overdue_days + ' hari)'
+                : 'Denda Reaktivasi PT';
+        }
+        if (ptPenaltyTextEl) ptPenaltyTextEl.textContent = formatRp(ptPenalty);
         if (regFeeRowEl) regFeeRowEl.style.display = needsRegFee ? 'flex' : 'none';
-        if (totalPriceEl) totalPriceEl.textContent = formatRp(pkgPrice + regFee + ptFee);
+        if (totalPriceEl) totalPriceEl.textContent = formatRp(pkgPrice + regFee + ptFee + ptPenalty);
     }
 
     if (planSelectEl) {

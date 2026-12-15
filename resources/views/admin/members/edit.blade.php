@@ -75,6 +75,15 @@
             <small style="color:var(--muted);font-size:10px;display:block;margin-top:4px;">Otomatis reset ke 0 jika mengganti Coach/Paket PT atau memilih Tidak Memakai PT.</small>
         </div>
         <div class="form-group">
+            <label>Tanggal Mulai PT</label>
+            <input type="date" name="pt_started_at" class="form-control" value="{{ old('pt_started_at', $member->pt_started_at?->toDateString()) }}">
+        </div>
+        <div class="form-group">
+            <label>Masa Aktif PT Berakhir</label>
+            <input type="date" name="pt_expires_at" class="form-control" value="{{ old('pt_expires_at', $member->pt_expires_at?->toDateString()) }}">
+            <small style="color:var(--muted);font-size:10px;display:block;margin-top:4px;">Tersinkron dua arah ke Beranda &amp; Denda Pembayaran Member (6 sesi = 21 hari, 12 = 42 hari, 18 = 63 hari).</small>
+        </div>
+        <div class="form-group">
             <label>Tanggal Mulai *</label>
             <input type="date" name="start_date" class="form-control" value="{{ old('start_date', $member->start_date?->toDateString()) }}" required>
         </div>

@@ -69,8 +69,17 @@
                 <td>
                     <div>{{ $m->plan?->name ?? '—' }}</div>
                     @if($m->personalTrainer)
-                    <div style="font-size:10px;color:{{ $m->is_pt_ended ? '#fbbf24' : 'var(--cyan)' }};margin-top:2px;font-weight:{{ $m->is_pt_ended ? '700' : '500' }};">
+                    <div style="font-size:10px;color:{{ ($m->is_pt_ended || $m->is_pt_expired) ? '#fbbf24' : 'var(--cyan)' }};margin-top:2px;font-weight:{{ ($m->is_pt_ended || $m->is_pt_expired) ? '700' : '500' }};">
                         PT: {{ strtoupper($m->personalTrainer->short_name) }} — {{ $m->is_pt_ended ? 'Pertemuan sesi berakhir (' . $m->pt_sessions_completed . '/' . $m->pt_total_sessions . ')' : 'Sisa ' . $m->pt_remaining_sessions . 'x (' . $m->pt_sessions_completed . '/' . $m->pt_total_sessions . ' selesai)' }}
+                        @if($m->pt_expires_at)
+                            <div style="font-size:9px;color:{{ $m->is_pt_expired ? '#fbbf24' : 'var(--muted)' }};font-weight:{{ $m->is_pt_expired ? '700' : '500' }};">
+                                @if($m->is_pt_expired)
+                                    Expired {{ $m->pt_overdue_days }} hari{{ $m->pt_reactivation_penalty > 0 ? ' • Denda Rp ' . number_format($m->pt_reactivation_penalty, 0, ',', '.') : '' }}
+                                @else
+                                    Aktif s/d {{ $m->pt_expires_at->format('d M Y') }} ({{ $m->pt_days_remaining }} hari)
+                                @endif
+                            </div>
+                        @endif
                     </div>
                     @endif
                 </td>

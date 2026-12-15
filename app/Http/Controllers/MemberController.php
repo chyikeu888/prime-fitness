@@ -177,9 +177,13 @@ class MemberController extends Controller
 
         $selectedPtSelection = 'none';
         if ($pendingPayment?->personal_trainer_id && $pendingPayment->pt_sessions) {
-            $selectedPtSelection = $pendingPayment->personal_trainer_id . ':' . $pendingPayment->pt_sessions;
+            $selectedPtSelection = ((int) $pendingPayment->pt_amount === 0 && (int) $member->personal_trainer_id === (int) $pendingPayment->personal_trainer_id)
+                ? 'reactivate'
+                : ($pendingPayment->personal_trainer_id . ':' . $pendingPayment->pt_sessions);
         } elseif (!$pendingPayment && $member->personal_trainer_id && $member->pt_sessions) {
-            $selectedPtSelection = $member->personal_trainer_id . ':' . $member->pt_sessions;
+            $selectedPtSelection = ($member->is_pt_expired && $member->pt_remaining_sessions > 0)
+                ? 'reactivate'
+                : ($member->personal_trainer_id . ':' . $member->pt_sessions);
         }
 
         $periodStart = ($member->end_date && $member->end_date->isFuture())
@@ -187,6 +191,8 @@ class MemberController extends Controller
             : today();
 
         $registrationFee = $member->shouldPayRegistrationFee() ? Member::REGISTRATION_FEE : 0;
+        $ptOverdueDays = $member->pt_overdue_days;
+        $ptPenaltyAmount = $member->pt_reactivation_penalty;
 
         return view('member.payments', compact(
             'member',
@@ -197,7 +203,9 @@ class MemberController extends Controller
             'selectedPlan',
             'selectedPtSelection',
             'periodStart',
-            'registrationFee'
+            'registrationFee',
+            'ptOverdueDays',
+            'ptPenaltyAmount'
         ));
     }
 
@@ -221,13 +229,35 @@ class MemberController extends Controller
             'method.in'        => 'Metode pembayaran harus Tunai atau QRIS.',
         ]);
 
+        $member->load('personalTrainer');
         $plan = MembershipPlan::active()->findOrFail($validated['plan_id']);
-        $pt = PersonalTrainer::parseSelection($validated['pt_selection'] ?? 'none');
+        $rawPtSelection = trim((string) ($validated['pt_selection'] ?? 'none'));
+
+        $ptPenaltyAmount = 0;
+        if ($rawPtSelection === 'reactivate') {
+            if (!$member->personalTrainer || !$member->pt_sessions || !$member->is_pt_expired) {
+                return redirect()->route('member.payments')
+                    ->with('error', 'Reaktivasi jasa PT hanya tersedia untuk PT yang masa aktifnya sudah berakhir.');
+            }
+            $pt = [
+                'trainer_id'     => $member->personal_trainer_id,
+                'sessions'       => (int) $member->pt_sessions,
+                'bonus_sessions' => (int) $member->pt_bonus_sessions,
+                'expiry_days'    => $member->pt_package_expiry_days,
+                'price'          => 0,
+            ];
+            $ptPenaltyAmount = $member->pt_reactivation_penalty;
+        } else {
+            $pt = PersonalTrainer::parseSelection($rawPtSelection);
+            if ($pt['trainer_id'] !== null && $member->is_pt_expired) {
+                $ptPenaltyAmount = $member->pt_reactivation_penalty;
+            }
+        }
 
         $packageAmount = $member->category === 'student' ? $plan->student_price : $plan->general_price;
         $registrationFee = $member->shouldPayRegistrationFee() ? Member::REGISTRATION_FEE : 0;
         $ptAmount = $pt['price'];
-        $amount = $packageAmount + $registrationFee + $ptAmount;
+        $amount = $packageAmount + $registrationFee + $ptAmount + $ptPenaltyAmount;
         $method = $validated['method'];
 
         $periodStart = ($member->end_date && $member->end_date->isFuture())
@@ -242,9 +272,11 @@ class MemberController extends Controller
             'personal_trainer_id' => $pt['trainer_id'],
             'pt_sessions'         => $pt['sessions'],
             'pt_bonus_sessions'   => $pt['bonus_sessions'],
+            'pt_expiry_days'      => $pt['expiry_days'] ?: null,
             'package_amount'      => $packageAmount,
             'registration_fee'    => $registrationFee,
             'pt_amount'           => $ptAmount,
+            'pt_penalty_amount'   => $ptPenaltyAmount,
             'amount'              => $amount,
             'status'              => 'pending',
             'method'              => $method,

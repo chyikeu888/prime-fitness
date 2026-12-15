@@ -22,6 +22,7 @@
                 ['Paket', $member->plan?->name ?? '—'],
                 ['Personal Trainer', $member->personalTrainer ? ($member->personalTrainer->name . ($member->pt_sessions ? ' • ' . $member->pt_session_label : '')) : 'Tidak Memakai PT'],
                 ['Progres Sesi PT', $member->personalTrainer && $member->pt_total_sessions > 0 ? ($member->is_pt_ended ? 'Pertemuan sesi berakhir (' . $member->pt_sessions_completed . '/' . $member->pt_total_sessions . ' selesai)' : 'Selesai ' . $member->pt_sessions_completed . 'x dari ' . $member->pt_total_sessions . ' sesi (Sisa ' . $member->pt_remaining_sessions . 'x)') : '—'],
+                ['Masa Aktif PT', $member->personalTrainer && $member->pt_expires_at ? ($member->is_pt_expired ? 'Expired sejak ' . $member->pt_expires_at->format('d M Y') . ' (Lewat ' . $member->pt_overdue_days . ' hari • Denda Rp ' . number_format($member->pt_reactivation_penalty, 0, ',', '.') . ')' : ($member->pt_started_at ? $member->pt_started_at->format('d M Y') . ' – ' : 's/d ') . $member->pt_expires_at->format('d M Y') . ' (' . $member->pt_days_remaining . ' hari tersisa)') : '—'],
                 ['Mulai Aktif', $member->start_date?->format('d M Y') ?? '—'],
                 ['Berakhir', $member->end_date?->format('d M Y') ?? '—'],
                 ['Sisa Hari', $member->days_remaining . ' hari'],
@@ -88,6 +89,21 @@
                     <div style="font-size:18px;font-weight:800;margin-top:2px;">{{ $member->pt_total_sessions }}x</div>
                 </div>
             </div>
+
+            @if($member->pt_expires_at)
+            <div style="padding:8px 12px;margin-bottom:12px;font-size:11px;background:{{ $member->is_pt_expired ? 'rgba(245,158,11,0.1)' : 'rgba(41,194,236,0.08)' }};border:1px solid {{ $member->is_pt_expired ? 'rgba(245,158,11,0.35)' : 'rgba(41,194,236,0.28)' }};color:{{ $member->is_pt_expired ? '#fbbf24' : 'var(--text)' }};display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                <span>
+                    @if($member->is_pt_expired)
+                        Masa aktif PT berakhir {{ $member->pt_expires_at->format('d M Y') }} (Lewat {{ $member->pt_overdue_days }} hari)
+                    @else
+                        Masa aktif PT: {{ $member->pt_started_at?->format('d M Y') ?? '—' }} s/d {{ $member->pt_expires_at->format('d M Y') }} ({{ $member->pt_days_remaining }} hari tersisa)
+                    @endif
+                </span>
+                @if($member->is_pt_expired)
+                    <strong>Denda Reaktivasi: Rp {{ number_format($member->pt_reactivation_penalty, 0, ',', '.') }}</strong>
+                @endif
+            </div>
+            @endif
 
             @if(!$member->is_pt_ended)
             <form method="POST" action="{{ route('admin.members.pt-session.complete', $member) }}" style="display:flex;gap:8px;margin-bottom:10px;">
@@ -195,10 +211,11 @@
                     <td style="font-family:monospace;font-size:11px;">{{ $pay->reference }}</td>
                     <td style="color:var(--cyan);font-weight:700;">
                         {{ $pay->amount_formatted }}
-                        @if($pay->registration_fee > 0 || $pay->pt_amount > 0)
+                        @if($pay->registration_fee > 0 || $pay->pt_amount > 0 || $pay->pt_penalty_amount > 0)
                         <div style="font-size:9px;color:var(--muted);font-weight:500;">
                             Paket Rp {{ number_format($pay->effective_package_amount, 0, ',', '.') }}
                             @if($pay->pt_amount > 0) + PT ({{ $pay->personalTrainer?->short_name ?? 'PT' }} {{ $pay->pt_sessions }}x) Rp {{ number_format($pay->pt_amount, 0, ',', '.') }} @endif
+                            @if($pay->pt_penalty_amount > 0) + Denda PT Rp {{ number_format($pay->pt_penalty_amount, 0, ',', '.') }} @endif
                             @if($pay->registration_fee > 0) + Daftar Rp {{ number_format($pay->registration_fee, 0, ',', '.') }} @endif
                         </div>
                         @endif

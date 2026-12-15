@@ -90,7 +90,21 @@
                     <strong class="is-cyan">{{ $member->personalTrainer ? $member->personalTrainer->name : 'Tidak Memakai PT' }}</strong>
                 </div>
                 <div>
-                    <small>Masa Aktif</small>
+                    <small>Masa Aktif PT</small>
+                    <strong style="{{ $member->is_pt_expired ? 'color:#fbbf24;' : '' }}">
+                        @if(!$member->personalTrainer)
+                            Tidak Ada PT
+                        @elseif($member->is_pt_expired)
+                            Expired {{ $ptOverdueDays }} hari{{ $ptPenaltyAmount > 0 ? ' (Denda Rp ' . number_format($ptPenaltyAmount, 0, ',', '.') . ')' : '' }}
+                        @elseif($member->pt_expires_at)
+                            s/d {{ $member->pt_expires_at->format('d M Y') }} ({{ $member->pt_days_remaining }} hari)
+                        @else
+                            Aktif
+                        @endif
+                    </strong>
+                </div>
+                <div>
+                    <small>Masa Aktif Membership</small>
                     <strong>{{ $member->end_date ? $member->end_date->format('d M Y') : 'Belum Aktif' }}</strong>
                 </div>
             </div>
@@ -162,6 +176,12 @@
                             <strong style="color:var(--cyan);">Rp {{ number_format($pendingPayment->pt_amount, 0, ',', '.') }}</strong>
                         </div>
                         @endif
+                        @if($pendingPayment->pt_penalty_amount > 0)
+                        <div class="payment-summary-row">
+                            <span>Denda Keterlambatan PT</span>
+                            <strong style="color:#fbbf24;">Rp {{ number_format($pendingPayment->pt_penalty_amount, 0, ',', '.') }}</strong>
+                        </div>
+                        @endif
                         @if($pendingPayment->registration_fee > 0)
                         <div class="payment-summary-row">
                             <span>Biaya Pendaftaran</span>
@@ -200,8 +220,20 @@
                         </form>
                     </div>
                 @else
-                    <form method="POST" action="{{ route('member.payments.store') }}" id="memberPaymentForm" data-reg-fee="{{ (int) $registrationFee }}">
+                    <form method="POST" action="{{ route('member.payments.store') }}" id="memberPaymentForm" data-reg-fee="{{ (int) $registrationFee }}" data-pt-penalty="{{ (int) ($ptPenaltyAmount ?? 0) }}">
                         @csrf
+
+                        @if($member->personalTrainer && $member->is_pt_expired)
+                        <div style="margin-bottom:18px;padding:12px 16px;background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.4);color:#fde68a;font-size:12px;line-height:1.55;">
+                            <strong style="color:#fbbf24;display:block;margin-bottom:4px;">Masa Aktif Jasa PT Anda Sudah Berakhir ({{ $ptOverdueDays }} hari)</strong>
+                            Jasa PT <strong>{{ $member->personalTrainer->name }}</strong> expired pada <strong>{{ $member->pt_expires_at->format('d M Y') }}</strong>.
+                            @if($ptPenaltyAmount > 0)
+                                Untuk mengaktifkan kembali PT, dikenakan <strong>denda keterlambatan Rp {{ number_format($ptPenaltyAmount, 0, ',', '.') }}</strong> (lewat 3 hari 25rb, 7 hari 50rb, 14 hari 100rb, 21 hari 150rb, 30 hari 200rb) dan otomatis masuk ke total pembayaran.
+                            @else
+                                Saat ini masih dalam masa tenggang (&lt; 3 hari), belum dikenakan denda keterlambatan.
+                            @endif
+                        </div>
+                        @endif
 
                         {{-- Bagian 1: Paket Membership (Wajib) --}}
                         <div class="payment-field-label">1. Pilih Paket Membership (Wajib)</div>
@@ -248,6 +280,7 @@
                                     value="none"
                                     data-pt-label="Tidak Memakai PT"
                                     data-pt-raw="0"
+                                    data-applies-penalty="0"
                                     {{ $activePtSelection === 'none' ? 'checked' : '' }}
                                 >
                                 <div class="payment-plan-body">
@@ -258,6 +291,27 @@
                                     <span class="pt-free-tag">Rp 0</span>
                                 </div>
                             </label>
+
+                            @if($member->personalTrainer && $member->is_pt_expired && $member->pt_remaining_sessions > 0)
+                            <label class="pt-none-option" style="border-color:rgba(245,158,11,0.45);background:rgba(245,158,11,0.06);">
+                                <input
+                                    type="radio"
+                                    name="pt_selection"
+                                    value="reactivate"
+                                    data-pt-label="Reaktivasi {{ $member->personalTrainer->name }} (Sisa {{ $member->pt_remaining_sessions }}x sesi)"
+                                    data-pt-raw="0"
+                                    data-applies-penalty="1"
+                                    {{ $activePtSelection === 'reactivate' ? 'checked' : '' }}
+                                >
+                                <div class="payment-plan-body">
+                                    <div>
+                                        <strong style="color:#fbbf24;">Aktifkan Kembali Jasa PT Saat Ini ({{ $member->personalTrainer->name }})</strong>
+                                        <small>Lanjutkan sisa {{ $member->pt_remaining_sessions }}x sesi • Masa aktif baru {{ $member->pt_package_expiry_days }} hari</small>
+                                    </div>
+                                    <span class="pt-free-tag" style="color:#fbbf24;">+ Denda Rp {{ number_format($ptPenaltyAmount, 0, ',', '.') }}</span>
+                                </div>
+                            </label>
+                            @endif
 
                             {{-- Kartu Terpisah per Coach --}}
                             <div class="pt-coach-grid">
@@ -290,14 +344,16 @@
                                             @php
                                                 $ptVal = $trainer->id . ':' . $pkg['sessions'];
                                                 $sesiDesc = \App\Models\PersonalTrainer::formatSessionLabel((int) $pkg['sessions'], (int) ($pkg['bonus_sessions'] ?? 0));
+                                                $pkgExp = (int) ($pkg['expiry_days'] ?? \App\Models\PersonalTrainer::defaultExpiryDaysForSessions((int) $pkg['sessions']));
                                             @endphp
                                             <label class="pt-session-option">
                                                 <input
                                                     type="radio"
                                                     name="pt_selection"
                                                     value="{{ $ptVal }}"
-                                                    data-pt-label="{{ $trainer->name }} ({{ $sesiDesc }})"
+                                                    data-pt-label="{{ $trainer->name }} ({{ $sesiDesc }} · Expired {{ $pkgExp }} hari)"
                                                     data-pt-raw="{{ (int) $pkg['price'] }}"
+                                                    data-applies-penalty="1"
                                                     {{ $activePtSelection === $ptVal ? 'checked' : '' }}
                                                 >
                                                 <span class="pt-session-name">
@@ -305,6 +361,7 @@
                                                     @if(!empty($pkg['bonus_sessions']))
                                                     <em>(free {{ $pkg['bonus_sessions'] }} sesi)</em>
                                                     @endif
+                                                    <small style="display:block;font-size:10px;color:var(--muted);">Expired {{ $pkgExp }} hari</small>
                                                 </span>
                                                 <strong class="pt-session-price">Rp {{ number_format((int) $pkg['price'], 0, ',', '.') }}</strong>
                                             </label>
@@ -374,19 +431,26 @@
                         : 0;
 
                     $initialPtPrice = 0;
+                    $initialPtPenalty = 0;
                     $initialPtLabel = 'Tidak Memakai PT';
                     if ($pendingPayment) {
                         $initialPtPrice = (int) $pendingPayment->pt_amount;
+                        $initialPtPenalty = (int) $pendingPayment->pt_penalty_amount;
                         if ($pendingPayment->personalTrainer) {
                             $initialPtLabel = $pendingPayment->personalTrainer->name . ' (' . \App\Models\PersonalTrainer::formatSessionLabel($pendingPayment->pt_sessions, (int) $pendingPayment->pt_bonus_sessions) . ')';
                         }
+                    } elseif ($activePtSelection === 'reactivate' && $member->personalTrainer) {
+                        $initialPtPrice = 0;
+                        $initialPtPenalty = (int) ($ptPenaltyAmount ?? 0);
+                        $initialPtLabel = 'Reaktivasi ' . $member->personalTrainer->name . ' (Sisa ' . $member->pt_remaining_sessions . 'x sesi)';
                     } elseif ($activePtSelection !== 'none' && str_contains($activePtSelection, ':')) {
                         [$tId, $tSessions] = explode(':', $activePtSelection, 2);
                         $matchedTrainer = $trainers->firstWhere('id', (int) $tId);
                         $matchedPkg = $matchedTrainer?->findSessionPackage((int) $tSessions);
                         if ($matchedTrainer && $matchedPkg) {
                             $initialPtPrice = $matchedPkg['price'];
-                            $initialPtLabel = $matchedTrainer->name . ' (' . \App\Models\PersonalTrainer::formatSessionLabel($matchedPkg['sessions'], $matchedPkg['bonus_sessions']) . ')';
+                            $initialPtPenalty = $member->is_pt_expired ? (int) ($ptPenaltyAmount ?? 0) : 0;
+                            $initialPtLabel = $matchedTrainer->name . ' (' . \App\Models\PersonalTrainer::formatSessionLabel($matchedPkg['sessions'], $matchedPkg['bonus_sessions']) . ' · Expired ' . $matchedPkg['expiry_days'] . ' hari)';
                         }
                     }
 
@@ -397,7 +461,7 @@
                     $previewPrice = $pendingPayment
                         ? $pendingPayment->amount_formatted
                         : ($selectedPlan
-                            ? 'Rp ' . number_format($selectedPlanPrice + $registrationFee + $initialPtPrice, 0, ',', '.')
+                            ? 'Rp ' . number_format($selectedPlanPrice + $registrationFee + $initialPtPrice + $initialPtPenalty, 0, ',', '.')
                             : 'Rp 0');
                     $previewName = $pendingPayment
                         ? ($pendingPayment->plan?->name ?? 'Membership')
@@ -412,6 +476,10 @@
                     <div class="payment-summary-row">
                         <span id="previewPtLabel">PT: {{ $initialPtLabel }}</span>
                         <strong id="previewPtPrice" style="color:{{ $initialPtPrice > 0 ? 'var(--cyan)' : 'var(--muted)' }};">Rp {{ number_format($initialPtPrice, 0, ',', '.') }}</strong>
+                    </div>
+                    <div class="payment-summary-row" id="previewPtPenaltyRow" style="{{ $initialPtPenalty > 0 ? '' : 'display:none;' }}">
+                        <span>Denda Reaktivasi PT (Lewat {{ $ptOverdueDays ?? 0 }} hari)</span>
+                        <strong id="previewPtPenaltyPrice" style="color:#fbbf24;">Rp {{ number_format($initialPtPenalty, 0, ',', '.') }}</strong>
                     </div>
                     @if($activeRegFee > 0)
                     <div class="payment-summary-row">
@@ -585,6 +653,7 @@
 document.addEventListener('DOMContentLoaded', function () {
     const formEl = document.getElementById('memberPaymentForm');
     const regFee = formEl ? (Number(formEl.dataset.regFee || 0) || 0) : 0;
+    const basePtPenalty = formEl ? (Number(formEl.dataset.ptPenalty || 0) || 0) : 0;
     const planRadios = document.querySelectorAll('input[name="plan_id"]');
     const ptRadios = document.querySelectorAll('input[name="pt_selection"]');
     const methodRadios = document.querySelectorAll('input[name="method"]');
@@ -592,6 +661,8 @@ document.addEventListener('DOMContentLoaded', function () {
     const previewPackagePrice = document.getElementById('previewPackagePrice');
     const previewPtLabel = document.getElementById('previewPtLabel');
     const previewPtPrice = document.getElementById('previewPtPrice');
+    const previewPtPenaltyRow = document.getElementById('previewPtPenaltyRow');
+    const previewPtPenaltyPrice = document.getElementById('previewPtPenaltyPrice');
     const previewAmount = document.getElementById('qrisPreviewAmount');
     const cashPanel = document.getElementById('cashMethodPanel');
     const qrisPanel = document.getElementById('qrisMethodPanel');
@@ -612,6 +683,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const pkgRaw = Number(checkedPlan.dataset.packageRaw || 0) || 0;
         const ptRaw = checkedPt ? (Number(checkedPt.dataset.ptRaw || 0) || 0) : 0;
+        const appliesPenalty = checkedPt && checkedPt.dataset.appliesPenalty === '1';
+        const penaltyRaw = appliesPenalty ? basePtPenalty : 0;
         const ptText = checkedPt ? (checkedPt.dataset.ptLabel || 'Tidak Memakai PT') : 'Tidak Memakai PT';
 
         if (previewPlan) previewPlan.textContent = checkedPlan.dataset.planName || '';
@@ -621,7 +694,9 @@ document.addEventListener('DOMContentLoaded', function () {
             previewPtPrice.textContent = formatRp(ptRaw);
             previewPtPrice.style.color = ptRaw > 0 ? 'var(--cyan)' : 'var(--muted)';
         }
-        previewAmount.textContent = formatRp(pkgRaw + regFee + ptRaw);
+        if (previewPtPenaltyRow) previewPtPenaltyRow.style.display = penaltyRaw > 0 ? 'flex' : 'none';
+        if (previewPtPenaltyPrice) previewPtPenaltyPrice.textContent = formatRp(penaltyRaw);
+        previewAmount.textContent = formatRp(pkgRaw + regFee + ptRaw + penaltyRaw);
     }
 
     planRadios.forEach(function (radio) {

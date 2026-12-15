@@ -31,6 +31,8 @@ class Member extends Authenticatable
         'pt_sessions',
         'pt_bonus_sessions',
         'pt_sessions_used',
+        'pt_started_at',
+        'pt_expires_at',
         'start_date',
         'end_date',
         'status',
@@ -68,6 +70,8 @@ class Member extends Authenticatable
         'pt_sessions' => 'integer',
         'pt_bonus_sessions' => 'integer',
         'pt_sessions_used' => 'integer',
+        'pt_started_at' => 'date',
+        'pt_expires_at' => 'date',
     ];
 
     protected static function booted(): void
@@ -326,6 +330,83 @@ class Member extends Authenticatable
         }
 
         return "Sisa {$this->pt_remaining_sessions}x sesi ({$this->pt_sessions_completed}/{$this->pt_total_sessions} selesai)";
+    }
+
+    /**
+     * Hitung denda keterlambatan reaktivasi jasa PT berdasarkan hari lewat expired.
+     * Lewat 3 hari: Rp 25.000 | 7 hari: Rp 50.000 | 14 hari: Rp 100.000 | 21 hari: Rp 150.000 | 30 hari: Rp 200.000
+     */
+    public static function calculatePtLatePenaltyForDays(int $overdueDays): int
+    {
+        if ($overdueDays >= 30) {
+            return 200000;
+        }
+        if ($overdueDays >= 21) {
+            return 150000;
+        }
+        if ($overdueDays >= 14) {
+            return 100000;
+        }
+        if ($overdueDays >= 7) {
+            return 50000;
+        }
+        if ($overdueDays >= 3) {
+            return 25000;
+        }
+
+        return 0;
+    }
+
+    public function getPtOverdueDaysAttribute(): int
+    {
+        if (!$this->personalTrainer || !$this->pt_expires_at) {
+            return 0;
+        }
+
+        $diff = $this->pt_expires_at->copy()->startOfDay()->diffInDays(today(), false);
+
+        return max(0, (int) $diff);
+    }
+
+    public function getIsPtExpiredAttribute(): bool
+    {
+        return $this->personalTrainer !== null
+            && $this->pt_expires_at !== null
+            && $this->pt_expires_at->copy()->startOfDay()->lt(today());
+    }
+
+    public function getPtDaysRemainingAttribute(): int
+    {
+        if (!$this->personalTrainer || !$this->pt_expires_at) {
+            return 0;
+        }
+
+        $diff = today()->diffInDays($this->pt_expires_at->copy()->startOfDay(), false);
+
+        return max(0, (int) $diff);
+    }
+
+    public function getPtReactivationPenaltyAttribute(): int
+    {
+        if (!$this->is_pt_expired) {
+            return 0;
+        }
+
+        return static::calculatePtLatePenaltyForDays($this->pt_overdue_days);
+    }
+
+    public function getPtPackageExpiryDaysAttribute(): int
+    {
+        if (!$this->personalTrainer || !$this->pt_sessions) {
+            return 0;
+        }
+
+        $pkg = $this->personalTrainer->findSessionPackage((int) $this->pt_sessions);
+        if ($pkg && !empty($pkg['expiry_days'])) {
+            return (int) $pkg['expiry_days'];
+        }
+
+        return PersonalTrainer::defaultExpiryDaysForSessions((int) $this->pt_sessions);
     }
 
     public function recordPtSessionCompleted(?string $notes = null): ?PtSessionLog
