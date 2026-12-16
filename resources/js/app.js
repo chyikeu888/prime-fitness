@@ -21,18 +21,29 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // ── Mobile Menu Toggle ────────────────────────────────────────────────────
     const menuToggle = document.getElementById('menuToggle');
-    const mobileNav  = document.getElementById('mobileNav');
+    const mobileNav  = document.getElementById('mobileNav') || document.querySelector('.site-header nav');
     if (menuToggle && mobileNav) {
-        menuToggle.addEventListener('click', function () {
-            const isOpen = mobileNav.classList.toggle('open');
-            menuToggle.setAttribute('aria-expanded', isOpen);
+        const closeMobileNav = function () {
+            mobileNav.classList.remove('nav-open');
+            menuToggle.setAttribute('aria-expanded', 'false');
+        };
+
+        menuToggle.addEventListener('click', function (e) {
+            e.stopPropagation();
+            const isOpen = mobileNav.classList.toggle('nav-open');
+            menuToggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
         });
-        // Close on nav link click
+
+        // Close on nav link/button click
         mobileNav.querySelectorAll('a, button').forEach(function (el) {
-            el.addEventListener('click', function () {
-                mobileNav.classList.remove('open');
-                menuToggle.setAttribute('aria-expanded', false);
-            });
+            el.addEventListener('click', closeMobileNav);
+        });
+
+        // Close when tapping outside header
+        document.addEventListener('click', function (e) {
+            if (mobileNav.classList.contains('nav-open') && !e.target.closest('.site-header')) {
+                closeMobileNav();
+            }
         });
     }
 

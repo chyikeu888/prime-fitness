@@ -14,8 +14,8 @@
     </div>
     <form method="POST" action="{{ route('admin.checkins.store') }}" id="checkinForm" style="display:flex;flex-direction:column;gap:10px;">
         @csrf
-        <div style="display:flex;gap:10px;">
-            <input type="text" name="member_code" id="checkinCodeInput" class="form-control" placeholder="Scan QR atau ketik kode member..." value="{{ old('member_code') }}" autofocus style="flex:1;">
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <input type="text" name="member_code" id="checkinCodeInput" class="form-control" placeholder="Scan QR atau ketik kode member..." value="{{ old('member_code') }}" autofocus style="flex:1;min-width:180px;">
             <button type="submit" class="btn btn-cyan">Check-in</button>
         </div>
         <label style="display:flex;align-items:center;gap:8px;font-size:11px;color:var(--muted);cursor:pointer;">

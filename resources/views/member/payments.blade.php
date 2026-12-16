@@ -38,11 +38,7 @@
         </div>
     </header>
 
-    <div class="member-mobile-nav container">
-        <a href="{{ route('member.dashboard') }}" class="{{ request()->routeIs('member.dashboard') ? 'active' : '' }}">Beranda</a>
-        <a href="{{ route('member.payments') }}" class="{{ request()->routeIs('member.payments*') ? 'active' : '' }}">Pembayaran</a>
-        <a href="{{ route('member.profile') }}" class="{{ request()->routeIs('member.profile') ? 'active' : '' }}">Profil</a>
-    </div>
+    @include('member.partials.mobile-nav')
 
     {{-- Main Content --}}
     <div class="container member-main payment-main">
@@ -164,10 +160,16 @@
                                 <strong style="color:var(--muted);">Difoto / diinput Admin saat verifikasi</strong>
                             @endif
                         </div>
-                        @if($pendingPayment->registration_fee > 0 || $pendingPayment->pt_amount > 0)
+                        @if($pendingPayment->registration_fee > 0 || $pendingPayment->additional_card_fee > 0 || $pendingPayment->pt_amount > 0 || $pendingPayment->pt_penalty_amount > 0)
                         <div class="payment-summary-row">
                             <span>Harga Paket Membership</span>
                             <strong>Rp {{ number_format($pendingPayment->effective_package_amount, 0, ',', '.') }}</strong>
+                        </div>
+                        @endif
+                        @if($pendingPayment->additional_card_fee > 0)
+                        <div class="payment-summary-row">
+                            <span>Additional New Card (Kartu Hilang)</span>
+                            <strong style="color:#fbbf24;">Rp {{ number_format($pendingPayment->additional_card_fee, 0, ',', '.') }}</strong>
                         </div>
                         @endif
                         @if($pendingPayment->pt_amount > 0)
@@ -220,7 +222,7 @@
                         </form>
                     </div>
                 @else
-                    <form method="POST" action="{{ route('member.payments.store') }}" id="memberPaymentForm" data-reg-fee="{{ (int) $registrationFee }}" data-pt-penalty="{{ (int) ($ptPenaltyAmount ?? 0) }}">
+                    <form method="POST" action="{{ route('member.payments.store') }}" id="memberPaymentForm" data-reg-fee="{{ (int) $registrationFee }}" data-pt-penalty="{{ (int) ($ptPenaltyAmount ?? 0) }}" data-card-fee="{{ $additionalCardAddon->is_active ? (int) $additionalCardAddon->price : 0 }}">
                         @csrf
 
                         @if($member->personalTrainer && $member->is_pt_expired)
@@ -268,6 +270,27 @@
                                 <p class="payment-note">Belum ada paket membership aktif yang tersedia.</p>
                             @endforelse
                         </div>
+
+                        @if($additionalCardAddon->is_active)
+                        <div style="margin-top:12px;margin-bottom:20px;">
+                            <label class="pt-none-option" style="border-color:rgba(245,158,11,0.38);background:rgba(245,158,11,0.05);">
+                                <input
+                                    type="checkbox"
+                                    name="additional_new_card"
+                                    id="memberAdditionalNewCard"
+                                    value="1"
+                                    {{ old('additional_new_card') ? 'checked' : '' }}
+                                >
+                                <div class="payment-plan-body">
+                                    <div>
+                                        <strong style="color:#fbbf24;">{{ $additionalCardAddon->name }}</strong>
+                                        <small>{{ $additionalCardAddon->description }}</small>
+                                    </div>
+                                    <span class="pt-free-tag" style="color:#fbbf24;">+ {{ $additionalCardAddon->price_formatted }}</span>
+                                </div>
+                            </label>
+                        </div>
+                        @endif
 
                         {{-- Bagian 2: Personal Trainer Price List (Opsional & Dipisah) --}}
                         <div class="payment-field-label">2. Pilih Personal Trainer (Opsional)</div>
@@ -458,10 +481,13 @@
                         ? 'Rp ' . number_format($pendingPayment->effective_package_amount, 0, ',', '.')
                         : 'Rp ' . number_format($selectedPlanPrice, 0, ',', '.');
                     $activeRegFee = $pendingPayment ? (int) $pendingPayment->registration_fee : (int) $registrationFee;
+                    $activeCardFee = $pendingPayment
+                        ? (int) $pendingPayment->additional_card_fee
+                        : (($additionalCardAddon->is_active && old('additional_new_card')) ? (int) $additionalCardAddon->price : 0);
                     $previewPrice = $pendingPayment
                         ? $pendingPayment->amount_formatted
                         : ($selectedPlan
-                            ? 'Rp ' . number_format($selectedPlanPrice + $registrationFee + $initialPtPrice + $initialPtPenalty, 0, ',', '.')
+                            ? 'Rp ' . number_format($selectedPlanPrice + $registrationFee + $activeCardFee + $initialPtPrice + $initialPtPenalty, 0, ',', '.')
                             : 'Rp 0');
                     $previewName = $pendingPayment
                         ? ($pendingPayment->plan?->name ?? 'Membership')
@@ -480,6 +506,10 @@
                     <div class="payment-summary-row" id="previewPtPenaltyRow" style="{{ $initialPtPenalty > 0 ? '' : 'display:none;' }}">
                         <span>Denda Reaktivasi PT (Lewat {{ $ptOverdueDays ?? 0 }} hari)</span>
                         <strong id="previewPtPenaltyPrice" style="color:#fbbf24;">Rp {{ number_format($initialPtPenalty, 0, ',', '.') }}</strong>
+                    </div>
+                    <div class="payment-summary-row" id="previewCardFeeRow" style="{{ $activeCardFee > 0 ? '' : 'display:none;' }}">
+                        <span>{{ $additionalCardAddon->name }} (Kartu Hilang)</span>
+                        <strong id="previewCardFeePrice" style="color:#fbbf24;">Rp {{ number_format($activeCardFee, 0, ',', '.') }}</strong>
                     </div>
                     @if($activeRegFee > 0)
                     <div class="payment-summary-row">
@@ -654,8 +684,10 @@ document.addEventListener('DOMContentLoaded', function () {
     const formEl = document.getElementById('memberPaymentForm');
     const regFee = formEl ? (Number(formEl.dataset.regFee || 0) || 0) : 0;
     const basePtPenalty = formEl ? (Number(formEl.dataset.ptPenalty || 0) || 0) : 0;
+    const baseCardFee = formEl ? (Number(formEl.dataset.cardFee || 0) || 0) : 0;
     const planRadios = document.querySelectorAll('input[name="plan_id"]');
     const ptRadios = document.querySelectorAll('input[name="pt_selection"]');
+    const cardCheckbox = document.getElementById('memberAdditionalNewCard');
     const methodRadios = document.querySelectorAll('input[name="method"]');
     const previewPlan = document.getElementById('qrisPreviewPlan');
     const previewPackagePrice = document.getElementById('previewPackagePrice');
@@ -663,6 +695,8 @@ document.addEventListener('DOMContentLoaded', function () {
     const previewPtPrice = document.getElementById('previewPtPrice');
     const previewPtPenaltyRow = document.getElementById('previewPtPenaltyRow');
     const previewPtPenaltyPrice = document.getElementById('previewPtPenaltyPrice');
+    const previewCardFeeRow = document.getElementById('previewCardFeeRow');
+    const previewCardFeePrice = document.getElementById('previewCardFeePrice');
     const previewAmount = document.getElementById('qrisPreviewAmount');
     const cashPanel = document.getElementById('cashMethodPanel');
     const qrisPanel = document.getElementById('qrisMethodPanel');
@@ -685,6 +719,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const ptRaw = checkedPt ? (Number(checkedPt.dataset.ptRaw || 0) || 0) : 0;
         const appliesPenalty = checkedPt && checkedPt.dataset.appliesPenalty === '1';
         const penaltyRaw = appliesPenalty ? basePtPenalty : 0;
+        const cardFeeRaw = (cardCheckbox && cardCheckbox.checked) ? baseCardFee : 0;
         const ptText = checkedPt ? (checkedPt.dataset.ptLabel || 'Tidak Memakai PT') : 'Tidak Memakai PT';
 
         if (previewPlan) previewPlan.textContent = checkedPlan.dataset.planName || '';
@@ -696,7 +731,9 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         if (previewPtPenaltyRow) previewPtPenaltyRow.style.display = penaltyRaw > 0 ? 'flex' : 'none';
         if (previewPtPenaltyPrice) previewPtPenaltyPrice.textContent = formatRp(penaltyRaw);
-        previewAmount.textContent = formatRp(pkgRaw + regFee + ptRaw + penaltyRaw);
+        if (previewCardFeeRow) previewCardFeeRow.style.display = cardFeeRaw > 0 ? 'flex' : 'none';
+        if (previewCardFeePrice) previewCardFeePrice.textContent = formatRp(cardFeeRaw);
+        previewAmount.textContent = formatRp(pkgRaw + regFee + cardFeeRaw + ptRaw + penaltyRaw);
     }
 
     planRadios.forEach(function (radio) {
@@ -705,6 +742,9 @@ document.addEventListener('DOMContentLoaded', function () {
     ptRadios.forEach(function (radio) {
         radio.addEventListener('change', updateTotalSummary);
     });
+    if (cardCheckbox) {
+        cardCheckbox.addEventListener('change', updateTotalSummary);
+    }
     updateTotalSummary();
 
     function syncMethodView(method) {

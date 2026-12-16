@@ -24,9 +24,11 @@
             --line: rgba(159,178,189,0.18);
         }
         * { box-sizing: border-box; margin: 0; padding: 0; }
-        body { background: var(--bg); color: var(--text); font-family: var(--font-figtree), sans-serif; display: flex; min-height: 100vh; }
+        html { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%; }
+        body { background: var(--bg); color: var(--text); font-family: var(--font-figtree), sans-serif; display: flex; min-height: 100vh; max-width: 100%; overflow-x: hidden; touch-action: manipulation; }
         a { color: inherit; text-decoration: none; }
         button { cursor: pointer; }
+        button, a, input, select, textarea { touch-action: manipulation; }
 
         /* Sidebar */
         .admin-sidebar {
@@ -102,24 +104,25 @@
         .admin-sidebar-footer button:hover { color: var(--red); }
 
         /* Main */
-        .admin-main { margin-left: 220px; flex: 1; display: flex; flex-direction: column; min-height: 100vh; transition: margin-left 0.22s ease; }
+        .admin-main { margin-left: 220px; flex: 1; min-width: 0; width: 100%; display: flex; flex-direction: column; min-height: 100vh; transition: margin-left 0.22s ease; }
         body.sidebar-collapsed .admin-main { margin-left: 0; }
         .admin-topbar {
             height: 58px; padding: 0 28px;
             display: flex; align-items: center; justify-content: space-between;
             border-bottom: 1px solid var(--line);
             background: var(--bg);
-            position: sticky; top: 0; z-index: 10;
+            position: sticky; top: 0; z-index: 40;
         }
-        .admin-topbar-left { display: flex; align-items: center; gap: 14px; }
+        .admin-topbar-left { display: flex; align-items: center; gap: 14px; min-width: 0; }
         .admin-sidebar-toggle {
-            width: 34px; height: 34px;
+            width: 36px; height: 36px; flex-shrink: 0;
             display: grid; place-items: center;
             border-radius: 6px;
             border: 1px solid var(--line);
             background: var(--bg-2);
             color: var(--muted);
             transition: color 0.15s, border-color 0.15s;
+            -webkit-tap-highlight-color: transparent;
         }
         .admin-sidebar-toggle:hover { color: var(--cyan); border-color: var(--cyan); }
         .admin-sidebar-backdrop {
@@ -129,9 +132,11 @@
             z-index: 45;
             background: rgba(6, 10, 16, 0.65);
         }
-        .admin-topbar h1 { font-family: var(--font-barlow); font-style: italic; font-size: 22px; }
-        .admin-topbar-info { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 11px; }
-        .admin-content { padding: 28px; flex: 1; }
+        .admin-topbar h1 { font-family: var(--font-barlow); font-style: italic; font-size: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .admin-topbar-info { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 11px; flex-shrink: 0; }
+        .admin-content { padding: 28px; flex: 1; min-width: 0; width: 100%; }
+        .admin-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+        .admin-grid-2 > * { min-width: 0; }
 
         /* Cards */
         .admin-stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 28px; }
@@ -143,10 +148,10 @@
         .admin-stat-sub { color: var(--muted); font-size: 10px; margin-top: 6px; }
 
         /* Tables */
-        .admin-table-wrap { background: var(--card); border: 1px solid var(--line); overflow: auto; }
-        table { width: 100%; border-collapse: collapse; font-size: 12px; }
-        th { padding: 12px 16px; text-align: left; color: var(--muted); font-size: 9px; text-transform: uppercase; letter-spacing: .1em; border-bottom: 1px solid var(--line); background: var(--bg-2); font-weight: 700; }
-        td { padding: 12px 16px; border-bottom: 1px solid rgba(159,178,189,.08); vertical-align: middle; }
+        .admin-table-wrap { background: var(--card); border: 1px solid var(--line); max-width: 100%; width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+        table { width: 100%; border-collapse: collapse; font-size: 12px; overflow-wrap: normal; word-break: normal; }
+        th { padding: 12px 16px; text-align: left; color: var(--muted); font-size: 9px; text-transform: uppercase; letter-spacing: .1em; border-bottom: 1px solid var(--line); background: var(--bg-2); font-weight: 700; white-space: nowrap; }
+        td { padding: 12px 16px; border-bottom: 1px solid rgba(159,178,189,.08); vertical-align: middle; overflow-wrap: normal; word-break: normal; }
         tr:last-child td { border-bottom: 0; }
         tr:hover td { background: rgba(255,255,255,.015); }
         .badge {
@@ -163,7 +168,7 @@
         .badge-qris { background: rgba(180,100,220,.12); color: #c880e8; }
 
         /* Buttons */
-        .btn { display: inline-flex; align-items: center; gap: 7px; padding: 8px 18px; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; border: 0; transition: all .2s; }
+        .btn { display: inline-flex; align-items: center; justify-content: center; text-align: center; gap: 7px; padding: 8px 18px; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; border: 0; transition: all .2s; }
         .btn-cyan { background: var(--cyan); color: var(--cyan-dark); }
         .btn-cyan:hover { opacity: .9; }
         .btn-outline { background: transparent; color: var(--muted); border: 1px solid var(--line); }
@@ -204,10 +209,13 @@
         .search-bar input:focus, .search-bar select:focus { border-color: var(--cyan); }
 
         /* Pagination */
-        .pagination { display: flex; gap: 6px; margin-top: 18px; justify-content: flex-end; }
-        .pagination a, .pagination span { padding: 6px 12px; background: var(--card); border: 1px solid var(--line); font-size: 11px; color: var(--muted); }
+        .pagination { display: flex; gap: 6px; margin-top: 18px; justify-content: flex-end; width: 100%; max-width: 100%; }
+        ul.pagination { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; max-width: 100%; }
+        .pagination li { list-style: none; }
+        .pagination a, .pagination span { display: inline-flex; align-items: center; justify-content: center; min-width: 34px; height: 34px; padding: 0 11px; background: var(--card); border: 1px solid var(--line); border-radius: 6px; font-size: 11px; color: var(--muted); }
         .pagination a:hover { border-color: var(--cyan); color: var(--cyan); }
-        .pagination .active span { background: var(--cyan); color: var(--cyan-dark); border-color: var(--cyan); }
+        .pagination .active span { background: var(--cyan); color: var(--cyan-dark); border-color: var(--cyan); font-weight: 700; }
+        .pagination .disabled span { opacity: 0.45; }
 
         /* Quick links */
         .quick-links { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 20px; }
@@ -222,14 +230,46 @@
         .quick-link span { color: var(--muted); font-size: 10px; line-height: 1.4; }
 
         @media (max-width: 1024px) {
-            .admin-stat-grid { grid-template-columns: repeat(2, 1fr); }
-            .quick-links { grid-template-columns: repeat(2, 1fr); }
+            .admin-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .quick-links { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         }
         @media (max-width: 900px) {
             .admin-sidebar { transform: translateX(-100%); }
-            .admin-main { margin-left: 0; }
+            .admin-main { margin-left: 0; padding-top: 58px; }
+            .admin-topbar {
+                position: fixed;
+                top: 0; left: 0; right: 0;
+                z-index: 42;
+                padding: 0 14px;
+            }
+            .admin-sidebar-toggle { width: 40px; height: 40px; }
+            .admin-content { padding: 16px 16px calc(34px + env(safe-area-inset-bottom)); }
+            .admin-grid-2 { grid-template-columns: 1fr; }
+            .admin-section-header { flex-wrap: wrap; align-items: flex-start; gap: 12px; }
+            .admin-section-header h2 { font-size: 22px; }
+            .search-bar { flex-wrap: wrap; }
+            .form-control,
+            .search-bar input,
+            .search-bar select,
+            input:not([type="checkbox"]):not([type="radio"]),
+            select,
+            textarea {
+                font-size: 16px !important;
+            }
+            body.sidebar-mobile-open { overflow: hidden; }
             body.sidebar-mobile-open .admin-sidebar { transform: translateX(0); }
             body.sidebar-mobile-open .admin-sidebar-backdrop { display: block; }
+        }
+        @media (max-width: 640px) {
+            .admin-topbar-info { display: none; }
+            .admin-stat-grid, .quick-links { gap: 10px; }
+            .admin-stat { padding: 14px; min-width: 0; }
+            .admin-stat-value { font-size: 28px; }
+            .quick-link { padding: 14px; min-width: 0; }
+            .search-bar { flex-direction: column; align-items: stretch; }
+            .search-bar .btn { width: 100%; min-height: 42px; }
+            .admin-table-wrap table { min-width: 540px; }
+            .pagination, ul.pagination { justify-content: center; }
         }
 
         /* Popup Gagal Check-in (Akses Ditolak) */
@@ -535,7 +575,9 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     if (toggleBtn) {
-        toggleBtn.addEventListener('click', function() {
+        toggleBtn.addEventListener('click', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
             if (window.innerWidth <= 900) {
                 document.body.classList.toggle('sidebar-mobile-open');
             } else {
@@ -550,6 +592,14 @@ document.addEventListener('DOMContentLoaded', function() {
             document.body.classList.remove('sidebar-mobile-open');
         });
     }
+
+    document.querySelectorAll('.admin-nav a').forEach(function(link) {
+        link.addEventListener('click', function() {
+            if (window.innerWidth <= 900) {
+                document.body.classList.remove('sidebar-mobile-open');
+            }
+        });
+    });
 });
 </script>
 @stack('scripts')

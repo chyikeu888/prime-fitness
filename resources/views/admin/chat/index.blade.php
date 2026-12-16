@@ -4,6 +4,7 @@
 @push('styles')
 <style>
     .ch { color: var(--text); font-size: 14px; }
+    .ch [hidden] { display: none !important; }
     .ch button { font-family: inherit; cursor: pointer; }
     .ch button:focus-visible, .ch input:focus-visible, .ch textarea:focus-visible, .ch a:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
     .ch textarea, .ch input { font-family: inherit; }
@@ -36,7 +37,7 @@
     .ch-tk-text { color: var(--muted); font-size: 13px; line-height: 1.4; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
     .ch-wait { font-size: 12px; font-weight: 700; white-space: nowrap; }
     .ch-wait.high { color: #ff7a7a; } .ch-wait.mid { color: #ffb84d; } .ch-wait.low { color: var(--muted); }
-    .ch-tag { display: inline-block; padding: 3px 9px; font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
+    .ch-tag { display: inline-flex; align-items: center; align-self: center; padding: 4px 10px; font-size: 10px; font-weight: 800; line-height: 1.2; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; border-radius: 4px; }
     .ch-tag.red { background: rgba(226,59,59,.14); color: #ff7a7a; }
     .ch-tag.amber { background: rgba(255,160,0,.13); color: #ffb84d; }
     .ch-tag.cyan { background: rgba(41,194,236,.13); color: var(--cyan); }
@@ -118,6 +119,109 @@
     .ch-toast.err svg { display: none; }
     .ch-tpl { padding: 12px 0; border-top: 1px solid rgba(159,178,189,.1); display: flex; gap: 12px; align-items: flex-start; }
     .ch-sr { position: absolute; left: -9999px; }
+
+    @media (max-width: 768px) {
+        .ch-head {
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 10px;
+        }
+        .ch-title { font-size: 28px; }
+        .ch-headline { font-size: 13px; line-height: 1.5; }
+        .ch-live {
+            padding: 6px 12px;
+            border-radius: 999px;
+            background: rgba(76, 211, 122, 0.08);
+            border: 1px solid rgba(76, 211, 122, 0.24);
+            font-size: 12px;
+        }
+        .ch-live.off {
+            background: rgba(226, 59, 59, 0.08);
+            border-color: rgba(226, 59, 59, 0.24);
+        }
+        .ch-tabs {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 6px;
+            padding: 6px;
+            margin: 14px 0 16px;
+            border-radius: 10px;
+            background: var(--bg-2);
+            border: 1px solid var(--line);
+        }
+        .ch-tab {
+            width: 100%;
+            justify-content: center;
+            text-align: center;
+            white-space: nowrap;
+            min-height: 40px;
+            padding: 8px 10px;
+            border-radius: 7px;
+            border-bottom: 0;
+            font-size: 12.5px;
+        }
+        .ch-tab.on {
+            color: var(--cyan);
+            background: rgba(41, 194, 236, 0.14);
+            box-shadow: inset 0 0 0 1px rgba(41, 194, 236, 0.34);
+        }
+        .ch-chips { gap: 8px; margin-bottom: 14px; }
+        .ch-chip {
+            border-radius: 8px;
+            min-height: 36px;
+            padding: 0 12px;
+            font-size: 12px;
+        }
+        .ch-box { border-radius: 10px; overflow: hidden; }
+        .ch-inbox {
+            flex-direction: column;
+            gap: 14px;
+        }
+        .ch-list, .ch-conv {
+            flex: none;
+            width: 100%;
+        }
+        .ch-conv-head { padding: 14px 16px; gap: 10px; }
+        .ch-name { font-size: 22px; }
+        .ch-thread {
+            padding: 14px;
+            min-height: 220px;
+            max-height: 52vh;
+        }
+        .ch-thread:empty {
+            min-height: 0;
+            padding: 0;
+            display: none;
+        }
+        .ch-bm { max-width: 88%; border-radius: 10px; }
+        .ch-compose { padding: 14px 16px; gap: 12px; }
+        .ch-row { gap: 10px; }
+        .ch-row .ch-btn { width: 100%; border-radius: 8px; }
+        .ch-btn { border-radius: 8px; min-height: 44px; }
+        .ch-intro { font-size: 13px; margin-bottom: 16px; }
+        .ch-cols { gap: 16px; }
+        .ch-sec { flex: 1 1 100%; }
+        .ch-sec-head { padding: 16px; }
+        .ch-opp { padding: 16px; gap: 12px; }
+        .ch-opp textarea.ch-input {
+            min-height: 118px;
+            border-radius: 8px;
+            line-height: 1.5;
+        }
+        .ch-opp-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+        .ch-opp-actions .ch-btn { flex: 1 1 130px; }
+        .ch-kpis {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+            margin-bottom: 16px;
+        }
+        .ch-kpi { padding: 14px 16px; }
+        .ch-kpi-val { font-size: 30px; }
+        .ch-panel { padding: 16px; }
+        .ch-overlay.center { padding: 14px; }
+        .ch-dialog { padding: 20px 16px; border-radius: 10px; }
+        .ch-drawer { max-width: 100% !important; }
+    }
 </style>
 @endpush
 
@@ -637,11 +741,11 @@
             bawah = '<div class="ch-small" style="font-size:13px">Dilewati</div>';
         } else {
             bawah = `<label class="ch-small" style="font-weight:700">Pesan yang akan dikirim (bisa diubah)
-                    <textarea class="ch-input" rows="3" data-opp="${g}:${i}" style="display:block;width:100%;margin-top:6px;font-size:15px;padding:10px 12px;font-weight:400">${esc(o.text)}</textarea></label>
-                <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="ch-btn cyan" data-act="opp-send" data-g="${g}" data-i="${i}">${esc(o.aksi)}</button><button type="button" class="ch-btn line" data-act="opp-skip" data-g="${g}" data-i="${i}">Lewati</button></div>`;
+                    <textarea class="ch-input" rows="4" data-opp="${g}:${i}" style="display:block;width:100%;margin-top:8px;font-size:16px;padding:12px;font-weight:400">${esc(o.text)}</textarea></label>
+                <div class="ch-opp-actions" style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="ch-btn cyan" data-act="opp-send" data-g="${g}" data-i="${i}">${esc(o.aksi)}</button><button type="button" class="ch-btn line" data-act="opp-skip" data-g="${g}" data-i="${i}">Lewati</button></div>`;
         }
         return `<div class="ch-opp" id="opp-${g}-${i}">
-            <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><button type="button" class="ch-namebtn" style="font-size:15px" data-act="profile" data-orang="${esc(o.orang)}">${esc(o.nama)}</button>${tag(o.tag, o.tag_warna)}</div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><button type="button" class="ch-namebtn" style="font-size:15px" data-act="profile" data-orang="${esc(o.orang)}">${esc(o.nama)}</button>${tag(o.tag, o.tag_warna)}</div>
             <div class="ch-small" style="font-size:13px">${esc(o.info)}</div>${asli}${bawah}</div>`;
     }
 

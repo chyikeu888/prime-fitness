@@ -3413,4 +3413,96 @@ class PrimeFitnessTest extends TestCase
                 && str_contains($request['message'], 'Coach Donni');
         });
     }
+
+    public function test_additional_new_card_fee_management_and_two_way_payment_sync(): void
+    {
+        $this->mock(\App\Services\GoogleSheetsService::class, function ($mock) {
+            $mock->shouldReceive('upsertMember');
+            $mock->shouldReceive('syncFromSheets')->andReturn(['created' => 0, 'updated' => 0, 'skipped' => 0, 'total_sheets' => 0]);
+        });
+
+        $admin = Admin::create([
+            'name' => 'Admin New Card',
+            'email' => 'adminnewcard@example.com',
+            'password' => Hash::make('secret123'),
+        ]);
+
+        // 1. Kelola Paket -> Paket Membership menampilkan Additional New Card default Rp 25.000
+        $this->actingAs($admin, 'admin')->get('/admin/plans')
+            ->assertOk()
+            ->assertSee('Additional New Card')
+            ->assertSee('Rp 25.000')
+            ->assertSee('Denda jika kartu member yang digunakan untuk perpanjang member hilang');
+
+        $plan = MembershipPlan::where('is_active', true)->orderBy('duration_months')->firstOrFail();
+        $member = Member::create([
+            'member_code' => '5501',
+            'full_name' => 'Member Kartu Hilang',
+            'phone' => '081255550001',
+            'email' => 'kartuhilang@example.com',
+            'category' => 'general',
+            'plan_id' => $plan->id,
+            'start_date' => today()->subDays(25)->toDateString(),
+            'end_date' => today()->addDays(5)->toDateString(),
+            'status' => 'active',
+            'payment_status' => 'paid',
+            'requires_registration_fee' => false,
+            'password' => Hash::make('member123'),
+        ]);
+
+        // 2. Member melihat opsi Additional New Card Rp 25.000 saat perpanjang dan memilihnya
+        $this->actingAs($member, 'member')->get('/pembayaran')
+            ->assertOk()
+            ->assertSee('Additional New Card')
+            ->assertSee('Rp 25.000');
+
+        $this->actingAs($member, 'member')->post('/pembayaran', [
+            'plan_id' => $plan->id,
+            'pt_selection' => 'none',
+            'additional_new_card' => '1',
+            'method' => 'qris',
+        ])->assertRedirect('/pembayaran');
+
+        $memberPayment = \App\Models\Payment::where('member_id', $member->id)->where('status', 'pending')->firstOrFail();
+        $this->assertSame(25000, $memberPayment->additional_card_fee);
+        $this->assertSame($plan->general_price + 25000, $memberPayment->amount);
+
+        // Admin melihat rincian Additional New Card di Riwayat Pembayaran & konfirmasi lunas
+        $this->actingAs($admin, 'admin')->get('/admin/payments')
+            ->assertOk()
+            ->assertSee('Additional New Card Rp 25.000');
+
+        $this->actingAs($admin, 'admin')->patch("/admin/payments/{$memberPayment->id}/approve")
+            ->assertSessionHas('success');
+
+        // 3. Dua arah Admin -> Member & Admin Create: ubah harga Additional New Card jadi Rp 30.000
+        $this->actingAs($admin, 'admin')->put('/admin/plans/additional-new-card', [
+            'name' => 'Additional New Card',
+            'description' => 'Denda kartu member hilang saat perpanjang',
+            'price' => 30000,
+            'is_active' => '1',
+        ])->assertRedirect('/admin/plans?tab=membership');
+
+        $this->actingAs($member->fresh(), 'member')->get('/pembayaran')
+            ->assertOk()
+            ->assertSee('Rp 30.000');
+
+        // 4. Admin mencatat pembayaran langsung dengan Additional New Card -> memakai nominal terbaru Rp 30.000
+        $this->actingAs($admin, 'admin')->post('/admin/payments', [
+            'member_id' => $member->id,
+            'plan_id' => $plan->id,
+            'pt_selection' => 'none',
+            'additional_new_card' => '1',
+            'amount' => $plan->general_price + 30000,
+            'status' => 'paid',
+            'method' => 'cash',
+            'paid_at' => today()->toDateString(),
+            'period_start' => today()->addDays(5)->toDateString(),
+            'period_end' => today()->addMonths($plan->duration_months)->addDays(5)->toDateString(),
+        ])->assertRedirect('/admin/payments');
+
+        $adminPayment = \App\Models\Payment::where('member_id', $member->id)->where('status', 'paid')->latest('id')->firstOrFail();
+        $this->assertSame(30000, $adminPayment->additional_card_fee);
+        $this->assertSame($plan->general_price + 30000, $adminPayment->amount);
+    }
 }

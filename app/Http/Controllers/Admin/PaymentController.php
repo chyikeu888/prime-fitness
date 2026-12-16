@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Member;
+use App\Models\MembershipAddon;
 use App\Models\MembershipPlan;
 use App\Models\Payment;
 use App\Models\PersonalTrainer;
@@ -126,16 +127,17 @@ class PaymentController extends Controller
             }
         }
 
-        $summaryRows = (clone $query)->get(['id', 'package_amount', 'registration_fee', 'pt_amount', 'pt_penalty_amount', 'amount']);
+        $summaryRows = (clone $query)->get(['id', 'package_amount', 'registration_fee', 'additional_card_fee', 'pt_amount', 'pt_penalty_amount', 'amount']);
         $summary = [
-            'count'              => $summaryRows->count(),
-            'package_total'      => $summaryRows->sum(fn ($p) => $p->effective_package_amount),
-            'registration_total' => $summaryRows->sum(fn ($p) => (int) $p->registration_fee),
-            'membership_total'   => $summaryRows->sum(fn ($p) => $p->effective_package_amount + (int) $p->registration_fee),
-            'pt_base_total'      => $summaryRows->sum(fn ($p) => (int) $p->pt_amount),
-            'pt_penalty_total'   => $summaryRows->sum(fn ($p) => (int) $p->pt_penalty_amount),
-            'pt_total'           => $summaryRows->sum(fn ($p) => (int) $p->pt_amount + (int) $p->pt_penalty_amount),
-            'grand_total'        => $summaryRows->sum(fn ($p) => (int) $p->amount),
+            'count'                 => $summaryRows->count(),
+            'package_total'         => $summaryRows->sum(fn ($p) => $p->effective_package_amount),
+            'registration_total'    => $summaryRows->sum(fn ($p) => (int) $p->registration_fee),
+            'additional_card_total' => $summaryRows->sum(fn ($p) => (int) $p->additional_card_fee),
+            'membership_total'      => $summaryRows->sum(fn ($p) => $p->effective_package_amount + (int) $p->registration_fee + (int) $p->additional_card_fee),
+            'pt_base_total'         => $summaryRows->sum(fn ($p) => (int) $p->pt_amount),
+            'pt_penalty_total'      => $summaryRows->sum(fn ($p) => (int) $p->pt_penalty_amount),
+            'pt_total'              => $summaryRows->sum(fn ($p) => (int) $p->pt_amount + (int) $p->pt_penalty_amount),
+            'grand_total'           => $summaryRows->sum(fn ($p) => (int) $p->amount),
         ];
 
         $yearExpr = $driver === 'sqlite'
@@ -163,32 +165,39 @@ class PaymentController extends Controller
         $members  = Member::with('personalTrainer')->orderBy('full_name')->get();
         $plans    = MembershipPlan::active()->orderBy('duration_months')->get();
         $trainers = PersonalTrainer::active()->get();
+        $additionalCardAddon = MembershipAddon::additionalNewCard();
         $memberId = $request->query('member_id');
         $preselectedMember = $memberId ? Member::with(['plan', 'personalTrainer'])->find($memberId) : null;
-        return view('admin.payments.create', compact('members', 'plans', 'trainers', 'preselectedMember'));
+        return view('admin.payments.create', compact('members', 'plans', 'trainers', 'additionalCardAddon', 'preselectedMember'));
     }
 
     public function store(Request $request)
     {
         $data = $request->validate([
-            'member_id'      => 'required|exists:members,id',
-            'plan_id'        => 'nullable|exists:membership_plans,id',
-            'pt_selection'   => 'nullable|string',
-            'package_amount' => 'nullable|integer|min:0',
-            'amount'         => 'required|integer|min:1',
-            'status'         => 'required|in:paid,pending,cancelled',
-            'method'         => 'required|in:cash,transfer,qris',
-            'paid_at'        => 'nullable|date',
-            'period_start'   => 'required|date',
-            'period_end'     => 'required|date|after:period_start',
+            'member_id'           => 'required|exists:members,id',
+            'plan_id'             => 'nullable|exists:membership_plans,id',
+            'pt_selection'        => 'nullable|string',
+            'additional_new_card' => 'nullable|boolean',
+            'package_amount'      => 'nullable|integer|min:0',
+            'amount'              => 'required|integer|min:1',
+            'status'              => 'required|in:paid,pending,cancelled',
+            'method'              => 'required|in:cash,transfer,qris',
+            'paid_at'             => 'nullable|date',
+            'period_start'        => 'required|date',
+            'period_end'          => 'required|date|after:period_start',
         ]);
 
         $rawPtSelection = trim((string) ($data['pt_selection'] ?? 'none'));
-        unset($data['pt_selection']);
+        $useAdditionalCard = $request->boolean('additional_new_card');
+        unset($data['pt_selection'], $data['additional_new_card']);
 
-        $payment = DB::transaction(function () use ($data, $rawPtSelection) {
+        $payment = DB::transaction(function () use ($data, $rawPtSelection, $useAdditionalCard) {
             $member = Member::with('personalTrainer')->findOrFail($data['member_id']);
             $registrationFee = $member->shouldPayRegistrationFee() ? Member::REGISTRATION_FEE : 0;
+            $additionalCardAddon = MembershipAddon::additionalNewCard();
+            $additionalCardFee = ($useAdditionalCard && $additionalCardAddon->is_active)
+                ? (int) $additionalCardAddon->price
+                : 0;
 
             $ptPenaltyAmount = 0;
             if ($rawPtSelection === 'reactivate' && $member->personalTrainer && $member->pt_sessions) {
@@ -213,13 +222,13 @@ class PaymentController extends Controller
                 $plan = MembershipPlan::find($data['plan_id']);
                 $packageAmount = $plan
                     ? ($member->category === 'student' ? $plan->student_price : $plan->general_price)
-                    : ($data['package_amount'] ?? max(0, $data['amount'] - $registrationFee - $ptAmount - $ptPenaltyAmount));
-                $totalAmount = $packageAmount + $registrationFee + $ptAmount + $ptPenaltyAmount;
+                    : ($data['package_amount'] ?? max(0, $data['amount'] - $registrationFee - $additionalCardFee - $ptAmount - $ptPenaltyAmount));
+                $totalAmount = $packageAmount + $registrationFee + $additionalCardFee + $ptAmount + $ptPenaltyAmount;
             } else {
-                $packageAmount = $data['package_amount'] ?? max(0, $data['amount'] - $registrationFee - $ptAmount - $ptPenaltyAmount);
+                $packageAmount = $data['package_amount'] ?? max(0, $data['amount'] - $registrationFee - $additionalCardFee - $ptAmount - $ptPenaltyAmount);
                 $totalAmount = $data['amount'];
-                if ($totalAmount < ($registrationFee + $ptAmount + $ptPenaltyAmount)) {
-                    $totalAmount = $packageAmount + $registrationFee + $ptAmount + $ptPenaltyAmount;
+                if ($totalAmount < ($registrationFee + $additionalCardFee + $ptAmount + $ptPenaltyAmount)) {
+                    $totalAmount = $packageAmount + $registrationFee + $additionalCardFee + $ptAmount + $ptPenaltyAmount;
                 }
             }
 
@@ -231,6 +240,7 @@ class PaymentController extends Controller
                 'pt_expiry_days'      => $pt['expiry_days'] ?: null,
                 'package_amount'      => $packageAmount,
                 'registration_fee'    => $registrationFee,
+                'additional_card_fee' => $additionalCardFee,
                 'pt_amount'           => $ptAmount,
                 'pt_penalty_amount'   => $ptPenaltyAmount,
                 'amount'              => $totalAmount,

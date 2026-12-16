@@ -2,7 +2,7 @@
 
 Dokumen ini adalah sumber informasi chatbot Prime Fitness Studio. Jika sebuah informasi tidak tertulis di sini, berarti informasinya belum tersedia.
 
-**Pembaruan Terakhir:** 9 Desember 2026
+**Pembaruan Terakhir:** 16 Desember 2026
 
 ## Daftar Isi
 - A. Tentang Prime Fitness Studio
@@ -67,10 +67,10 @@ Tidak ada, selama masih dalam jam operasional.
 Harga pelajar berlaku untuk siswa SD, SMP, dan SMA dengan menunjukkan kartu pelajar. Mahasiswa memakai harga umum.
 
 ## 3. Berapa biaya pendaftaran member baru?
-Rp50.000, dibayar sekali saat pertama mendaftar. Biaya ini disebut juga biaya administrasi.
+Rp25.000, dibayar sekali saat pertama mendaftar. Biaya ini disebut juga biaya administrasi.
 
 ## 4. Apakah ada paket harian, kunjungan percobaan, atau paket lain?
-Tidak ada.
+Tidak ada paket harian, kunjungan percobaan, maupun masa percobaan gratis. Calon member boleh mengunjungi gym untuk melihat fasilitas secara langsung sebelum mendaftar.
 
 ## 5. Apakah ada promo atau diskon?
 Belum tersedia.
@@ -88,7 +88,14 @@ Belum tersedia.
 6. Terima ID member berupa kode QR. ID member dipakai untuk absensi dan perpanjangan.
 
 ## 2. Bagaimana cara mendaftar melalui website?
-Belum tersedia. Pendaftaran melalui website sedang disiapkan.
+1. Buka website Prime Fitness Studio, lalu klik **Daftar Sekarang** atau **Pilih Paket** pada paket yang diinginkan.
+2. Isi formulir pendaftaran: nama lengkap, tanggal lahir, alamat rumah, email, nomor WhatsApp, kategori (umum atau pelajar), dan kata sandi. Kategori pelajar hanya untuk siswa SD, SMP, dan SMA, sedangkan mahasiswa memilih kategori umum.
+3. Setujui penggunaan data pribadi, lalu klik **Buat Akun**. Akun langsung masuk ke dashboard member dengan status menunggu konfirmasi admin.
+4. Buka menu **Pembayaran**, pilih paket membership, personal trainer bila ingin (tidak wajib), dan metode pembayaran (Tunai atau QRIS). Tagihan member baru sudah termasuk biaya pendaftaran.
+5. Selesaikan pembayaran. Tagihan Tunai dibayar di kasir gym dengan menyebutkan kode member. Untuk QRIS, scan kode QRIS lewat m-banking atau e-wallet, klik **Pembayaran Selesai**, lalu tunjukkan bukti transaksi ke admin.
+6. Admin mengonfirmasi pembayaran, lalu membership aktif.
+
+Member yang sudah terdaftar langsung di gym tidak perlu mendaftar lagi. Akun websitenya cukup diaktifkan di halaman **Aktivasi Akun** dengan nomor member, nomor HP terdaftar, dan Gmail pribadi, lalu memasukkan kode OTP yang dikirim ke Gmail dan membuat kata sandi baru. Aktivasi tidak dikenakan biaya.
 
 ## 3. Apa saja yang perlu disiapkan saat mendaftar?
 KTP (atau kartu pelajar bagi pelajar) dan data diri.
@@ -107,7 +114,11 @@ Member bisa langsung berlatih di hari yang sama setelah menerima ID member.
 4. Admin mencatat perpanjangan sehingga masa aktif baru langsung tercatat di sistem.
 
 ## 2. Bagaimana cara memperpanjang membership melalui website?
-Belum tersedia. Perpanjangan melalui website sedang disiapkan.
+1. Masuk ke akun member di website, lalu buka menu **Pembayaran**.
+2. Pilih paket perpanjangan (1 bulan, 3 bulan, atau 6 bulan), personal trainer bila ingin (tidak wajib), dan metode pembayaran (Tunai atau QRIS).
+3. Klik **Buat Pembayaran**.
+4. Tagihan Tunai dibayar di kasir gym dengan menyebutkan kode member. Untuk QRIS, scan kode QRIS lewat m-banking atau e-wallet, klik **Pembayaran Selesai**, lalu tunjukkan bukti transaksi ke admin.
+5. Setelah admin mengonfirmasi pembayaran, masa aktif baru tercatat dan bisa dilihat di dashboard member.
 
 ## 3. Apa yang terjadi bila membership terlambat diperpanjang?
 - Berakhir **kurang dari 1 bulan**: member cukup memperpanjang seperti biasa.
@@ -121,6 +132,7 @@ Hubungi bagian administrasi. Admin dapat mencari data member melalui nama atau n
 
 ## 6. Bagaimana cara mengecek masa aktif membership?
 - Melalui chatbot Prime Fitness Studio (menu Cek Membership).
+- Melalui dashboard member di website, yang menampilkan tanggal berakhir dan sisa hari masa aktif.
 - Bertanya langsung ke admin.
 - Saat mengisi absensi sebelum latihan.
 
@@ -129,10 +141,12 @@ Hubungi bagian administrasi. Admin dapat mencari data member melalui nama atau n
 # F. Pembayaran
 
 ## 1. Metode pembayaran apa saja yang diterima?
-Tunai, transfer bank, dan QRIS.
+Di gym: tunai, transfer bank, dan QRIS.
+Melalui website: Tunai (tagihan dibuat di website, lalu dibayar di kasir gym) atau QRIS (scan lewat m-banking atau e-wallet).
 
 ## 2. Di mana dan bagaimana pembayaran dilakukan?
-Semua pembayaran, termasuk personal trainer, dilakukan di bagian administrasi. Pembayaran personal trainer tidak dilakukan langsung ke coach.
+Semua pembayaran, termasuk personal trainer, dicatat dan dikonfirmasi oleh bagian administrasi. Pembayaran personal trainer tidak dilakukan langsung ke coach.
+Member juga bisa membuat tagihan dari menu **Pembayaran** di website. Tagihan Tunai dibayar di kasir gym dengan menyebutkan kode member. Tagihan QRIS dibayar dengan scan kode QRIS lewat m-banking atau e-wallet, lalu bukti transaksinya ditunjukkan ke admin untuk dikonfirmasi.
 
 ---
 
@@ -150,14 +164,27 @@ Semua pembayaran, termasuk personal trainer, dilakukan di bagian administrasi. P
 ## 2. Bagaimana cara memesan dan menjadwalkan sesi personal trainer?
 1. Pastikan membership masih aktif.
 2. Pilih coach sesuai tujuan latihan, atau minta saran admin.
-3. Bayar paket sesi di bagian administrasi.
+3. Bayar paket sesi di bagian administrasi, atau pilih paket personal trainer di menu **Pembayaran** website.
 4. Sepakati jadwal sesi langsung dengan coach.
 
 ## 3. Berapa lama satu sesi dan berapa masa berlaku paketnya?
-Belum tersedia.
+Durasi satu sesi: belum tersedia.
+
+Masa berlaku paket personal trainer:
+- 6 sesi: 21 hari.
+- 12 sesi: 42 hari.
+- 18 sesi: 63 hari.
+
+Bila masa berlaku habis, personal trainer bisa diaktifkan kembali melalui menu **Pembayaran** di website. Sisa sesi dilanjutkan dengan masa berlaku baru, dan denda keterlambatan ditambahkan ke tagihan sesuai lamanya keterlambatan:
+- Kurang dari 3 hari: tidak dikenakan denda.
+- Lewat 3 hari: Rp25.000.
+- Lewat 7 hari: Rp50.000.
+- Lewat 14 hari: Rp100.000.
+- Lewat 21 hari: Rp150.000.
+- Lewat 30 hari: Rp200.000.
 
 ## 4. Apakah ada sesi konsultasi untuk member baru?
-Belum tersedia.
+Member pemula akan dibantu tim Prime Fitness Studio mengenal alat dan menyusun pola latihan dasar agar bisa mulai berlatih dengan aman. Ketentuan sesi konsultasi khusus: belum tersedia.
 
 ---
 
@@ -168,7 +195,7 @@ Kamar mandi, loker, CCTV, dan area parkir.
 
 ## 2. Alat latihan apa saja yang tersedia?
 - Kardio: treadmill.
-- Beban: alat weight training.
+- Beban: mesin dan free weight untuk melatih seluruh bagian tubuh.
 - Body weight: alat latihan body weight.
 - Lainnya: area boxing.
 
@@ -176,7 +203,7 @@ Kamar mandi, loker, CCTV, dan area parkir.
 Tidak ada kelas grup terjadwal (seperti yoga atau zumba). Latihan boxing tersedia melalui personal trainer (Coach Wendi).
 
 ## 4. Apa saja yang perlu dibawa sendiri oleh member?
-Gembok loker, handuk, dan botol minum. Air mineral bisa dibeli di bagian administrasi.
+Pakaian olahraga, sepatu olahraga yang bersih, handuk kecil, botol minum, dan gembok loker. Air mineral bisa dibeli di bagian administrasi.
 
 ## 5. Bagaimana fasilitas parkir?
 Tersedia parkir untuk motor dan mobil. Biaya parkir: belum tersedia.
@@ -205,7 +232,7 @@ Tersedia parkir untuk motor dan mobil. Biaya parkir: belum tersedia.
 
 ## 1. Bagaimana cara menghubungi admin?
 - Melalui chatbot Prime Fitness Studio (menu Chat Admin).
-- WhatsApp admin: 0812-0000-0000.
+- WhatsApp admin: 0823-6085-6839.
 - Langsung di bagian administrasi gym.
 
 ## 2. Kapan jam layanan admin?

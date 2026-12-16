@@ -74,16 +74,17 @@
 
             <label>
                 Tanggal Lahir
-                <span class="input-wrap">
+                <span class="input-wrap input-wrap--date {{ old('birth_date') ? 'has-value' : '' }}" id="regBirthDateWrap">
                     <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-                    <input type="date" name="birth_date" value="{{ old('birth_date') }}" required>
+                    <input type="date" id="regBirthDate" name="birth_date" value="{{ old('birth_date') }}" required>
+                    <span class="date-hint" aria-hidden="true">Pilih tanggal lahir</span>
                 </span>
             </label>
 
             <label>
                 Alamat Rumah
-                <span class="input-wrap" style="align-items:flex-start;padding-top:14px;">
-                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="margin-top:2px;flex-shrink:0;"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>
+                <span class="input-wrap input-wrap--textarea">
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>
                     <textarea name="address" placeholder="Masukkan alamat lengkap" rows="3" required>{{ old('address') }}</textarea>
                 </span>
             </label>
@@ -156,3 +157,18 @@
 </main>
 </div>
 @endsection
+
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const birthInput = document.getElementById('regBirthDate');
+    const birthWrap = document.getElementById('regBirthDateWrap');
+    if (birthInput && birthWrap) {
+        const syncBirthState = () => birthWrap.classList.toggle('has-value', Boolean(birthInput.value));
+        birthInput.addEventListener('input', syncBirthState);
+        birthInput.addEventListener('change', syncBirthState);
+        syncBirthState();
+    }
+});
+</script>
+@endpush

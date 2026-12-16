@@ -21,20 +21,23 @@
 @push('styles')
 <style>
     .pr-fab { position: fixed; right: 24px; bottom: 24px; width: 60px; height: 60px; border-radius: 50%; border: 0; background: #29c2ec; color: #04202a; box-shadow: 0 10px 28px rgba(41,194,236,.35); display: flex; align-items: center; justify-content: center; z-index: 90; cursor: pointer; }
+    .pr-fab[hidden] { display: none; }
     .pr-fab:hover { background: #4fd0f2; }
     .pr-fab:focus-visible, .pr-panel button:focus-visible, .pr-panel input:focus-visible, .pr-teaser button:focus-visible { outline: 2px solid #29c2ec; outline-offset: 2px; }
     .pr-teaser { position: fixed; right: 24px; bottom: 100px; max-width: 280px; background: #eef6fa; color: #0f131a; padding: 12px 14px; font-size: 14px; line-height: 1.4; box-shadow: 0 12px 30px rgba(0,0,0,.45); display: flex; gap: 8px; align-items: flex-start; z-index: 89; font-family: 'Figtree', sans-serif; }
     .pr-teaser[hidden], .pr-panel[hidden] { display: none; }
     .pr-teaser-text { background: none; border: 0; padding: 0; text-align: left; color: inherit; font: inherit; cursor: pointer; }
     .pr-teaser-x { background: none; border: 0; color: #4a5a66; min-width: 28px; min-height: 28px; font-size: 16px; line-height: 1; cursor: pointer; }
-    .pr-panel { position: fixed; right: 24px; bottom: 96px; width: min(400px, calc(100vw - 32px)); height: min(640px, calc(100vh - 120px)); background: #1a212c; border: 1px solid rgba(159,178,189,.25); box-shadow: 0 24px 60px rgba(0,0,0,.6); display: flex; flex-direction: column; z-index: 91; color: #eef6fa; font-family: 'Figtree', sans-serif; font-size: 14px; text-align: left; }
+    .pr-panel { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; background: #161c26; border: 0; display: flex; flex-direction: column; z-index: 120; color: #eef6fa; font-family: 'Figtree', sans-serif; font-size: 14px; text-align: left; }
     .pr-panel * { box-sizing: border-box; }
-    .pr-head { padding: 14px 16px; border-bottom: 1px solid rgba(159,178,189,.14); display: flex; align-items: center; gap: 12px; }
+    .pr-head { padding: 14px 18px; padding-top: max(14px, env(safe-area-inset-top)); background: #1a212c; border-bottom: 1px solid rgba(159,178,189,.18); display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+    .pr-close { width: 42px; height: 42px; flex: none; border-radius: 8px; border: 1px solid rgba(159,178,189,.28); background: rgba(255,255,255,.04); color: #eef6fa; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: background .15s, border-color .15s, color .15s; -webkit-tap-highlight-color: transparent; }
+    .pr-close:hover { background: rgba(41,194,236,.12); border-color: #29c2ec; color: #29c2ec; }
     .pr-av { position: relative; width: 40px; height: 40px; border-radius: 50%; background: #29c2ec; color: #04202a; display: flex; align-items: center; justify-content: center; font: italic 900 18px 'Barlow Condensed', sans-serif; flex: none; }
     .pr-av.admin { background: #ffb84d; }
     .pr-av i { position: absolute; right: 0; bottom: 0; width: 10px; height: 10px; border-radius: 50%; background: #4cd37a; border: 2px solid #1a212c; }
-    .pr-log { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; background: #161c26; }
-    .pr-bm { max-width: 84%; padding: 10px 14px; font-size: 14px; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; }
+    .pr-log { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 18px max(16px, calc((100vw - 880px) / 2)); display: flex; flex-direction: column; gap: 10px; background: #161c26; }
+    .pr-bm { max-width: min(84%, 640px); padding: 10px 14px; font-size: 14px; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; }
     .pr-bm.me { align-self: flex-end; background: #29c2ec; color: #04202a; font-weight: 500; }
     .pr-bm.prima { align-self: flex-start; background: #232c39; color: #eef6fa; }
     .pr-bm.admin { align-self: flex-start; background: #2b2f1f; border: 1px solid rgba(255,184,77,.35); color: #eef6fa; }
@@ -42,10 +45,11 @@
     .pr-label { color: #ffb84d; font-size: 11px; font-weight: 700; margin-bottom: -6px; }
     .pr-day { align-self: center; color: #7a8f9c; font-size: 11px; }
     .pr-older { align-self: center; background: #141a23; border: 1px solid rgba(159,178,189,.25); color: #b8c7d0; font-size: 12px; padding: 6px 12px; cursor: pointer; }
-    .pr-chips { padding: 10px 12px 0; display: flex; gap: 8px; overflow-x: auto; }
+    .pr-chips { padding: 10px max(12px, calc((100vw - 880px) / 2)) 0; display: flex; gap: 8px; overflow-x: auto; flex-shrink: 0; background: #1a212c; border-top: 1px solid rgba(159,178,189,.12); }
+    .pr-chips:empty { display: none; }
     .pr-chip { background: #141a23; border: 1px solid rgba(41,194,236,.45); color: #29c2ec; font-size: 13px; font-weight: 600; padding: 0 14px; min-height: 38px; white-space: nowrap; cursor: pointer; font-family: inherit; }
     .pr-chip:hover { background: rgba(41,194,236,.1); }
-    .pr-form { padding: 10px 12px 12px; display: flex; gap: 8px; }
+    .pr-form { padding: 10px max(12px, calc((100vw - 880px) / 2)) max(12px, env(safe-area-inset-bottom)); display: flex; gap: 8px; flex-shrink: 0; background: #1a212c; }
     .pr-input { flex: 1; min-width: 0; min-height: 44px; background: #141a23; border: 1px solid rgba(159,178,189,.28); color: #eef6fa; font-size: 16px; padding: 0 12px; font-family: inherit; }
     .pr-send { width: 44px; height: 44px; flex: none; border: 0; background: #29c2ec; color: #04202a; display: flex; align-items: center; justify-content: center; cursor: pointer; }
     .pr-send[disabled] { opacity: .6; cursor: wait; }
@@ -55,7 +59,7 @@
     @keyframes prDot { 0%, 80%, 100% { opacity: .3; } 40% { opacity: 1; } }
     @media (prefers-reduced-motion: reduce) { .pr-dot { animation: none; } }
     .pr-sr { position: absolute; left: -9999px; }
-    @media (max-width: 520px) { .pr-panel { right: 16px; bottom: 88px; } .pr-fab { right: 16px; bottom: 16px; } .pr-teaser { right: 16px; bottom: 88px; } }
+    @media (max-width: 520px) { .pr-fab { right: 16px; bottom: 16px; } .pr-teaser { right: 16px; bottom: 88px; } }
 </style>
 @endpush
 
@@ -68,16 +72,18 @@
 
 <button type="button" class="pr-fab" id="primaFab" aria-label="Buka chat dengan Prima" aria-expanded="false" aria-controls="primaPanel">
     <svg id="primaIconChat" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-    <svg id="primaIconClose" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true" style="display:none"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
 </button>
 
-<section class="pr-panel" id="primaPanel" role="dialog" aria-label="Chat dengan Prima" hidden>
+<section class="pr-panel" id="primaPanel" role="dialog" aria-modal="true" aria-label="Chat dengan Prima" hidden>
     <div class="pr-head">
         <div class="pr-av" id="primaAv">P<i></i></div>
         <div style="flex:1;min-width:0">
             <div style="font-weight:800;font-size:15px" id="primaTitle">Prima</div>
             <div style="color:#9fb2bd;font-size:12px" id="primaSub">Asisten Prime Fitness · biasanya membalas langsung</div>
         </div>
+        <button type="button" class="pr-close" id="primaCloseBtn" aria-label="Tutup chat">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
     </div>
     <div class="pr-log" id="primaLog" aria-live="polite"></div>
     <div class="pr-chips" id="primaChips"></div>
@@ -97,7 +103,7 @@
     const TANYA_PERPANJANG = 'Aku mau perpanjang membership';
     const KEMBALI = { label: 'Kembali ke Prima', payload: 'admin:kembali' };
     const $ = (id) => document.getElementById(id);
-    const fab = $('primaFab'), panel = $('primaPanel'), log = $('primaLog'), input = $('primaInput'), sendBtn = $('primaSend');
+    const fab = $('primaFab'), panel = $('primaPanel'), closeBtn = $('primaCloseBtn'), log = $('primaLog'), input = $('primaInput'), sendBtn = $('primaSend');
 
     const S = { open: false, loaded: false, loading: null, modeAdmin: false, menu: [], chips: [], terakhir: 0, sebelum: null, ada: false, lastText: '', sibuk: false, poll: null };
 
@@ -265,9 +271,9 @@
     async function buka(pertanyaan = null) {
         S.open = true;
         panel.hidden = false;
+        fab.hidden = true;
         fab.setAttribute('aria-expanded', 'true');
-        fab.setAttribute('aria-label', 'Tutup chat');
-        $('primaIconChat').style.display = 'none'; $('primaIconClose').style.display = '';
+        document.body.style.overflow = 'hidden';
         sembunyikanTeaser();
         clearInterval(S.poll);
         S.poll = setInterval(cekPesanBaru, 10000);
@@ -279,9 +285,9 @@
     function tutup() {
         S.open = false;
         panel.hidden = true;
+        fab.hidden = false;
         fab.setAttribute('aria-expanded', 'false');
-        fab.setAttribute('aria-label', 'Buka chat dengan Prima');
-        $('primaIconChat').style.display = ''; $('primaIconClose').style.display = 'none';
+        document.body.style.overflow = '';
         clearInterval(S.poll);
         fab.focus();
     }
@@ -299,6 +305,7 @@
 
     // ---------- event ----------
     fab.addEventListener('click', () => (S.open ? tutup() : buka()));
+    if (closeBtn) closeBtn.addEventListener('click', tutup);
     $('primaForm').addEventListener('submit', (ev) => { ev.preventDefault(); const t = input.value; if (!t.trim() || S.sibuk) return; input.value = ''; kirimTeks(t); });
     $('primaChips').addEventListener('click', (ev) => {
         const b = ev.target.closest('button'); if (!b) return;

@@ -142,10 +142,22 @@
             @endforeach
         </select>
     </div>
+    @if($additionalCardAddon->is_active)
+    <div class="form-group" style="margin-bottom:0;">
+        <label style="display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-size:12px;color:#fbbf24;cursor:pointer;">
+            <input type="checkbox" name="additional_new_card" id="adminAdditionalNewCard" value="1" data-card-fee="{{ (int) $additionalCardAddon->price }}" {{ old('additional_new_card') ? 'checked' : '' }}>
+            {{ $additionalCardAddon->name }} (+ {{ $additionalCardAddon->price_formatted }}) — {{ $additionalCardAddon->description }}
+        </label>
+    </div>
+    @endif
     <div id="adminFeeBreakdownBox" style="display:none;margin-bottom:16px;padding:12px 14px;background:var(--bg-2);border:1px solid var(--line);font-size:12px;">
         <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
             <span style="color:var(--muted);">Harga Paket</span>
             <strong id="adminPackagePriceText">Rp 0</strong>
+        </div>
+        <div id="adminCardFeeRow" style="display:none;justify-content:space-between;margin-bottom:6px;">
+            <span style="color:#fbbf24;">{{ $additionalCardAddon->name }} (Kartu Hilang)</span>
+            <strong id="adminCardFeeText" style="color:#fbbf24;">{{ $additionalCardAddon->price_formatted }}</strong>
         </div>
         <div id="adminPtFeeRow" style="display:none;justify-content:space-between;margin-bottom:6px;">
             <span style="color:var(--muted);">Biaya Personal Trainer</span>
@@ -219,6 +231,9 @@ document.addEventListener('DOMContentLoaded', function () {
     const amountInputEl = document.getElementById('adminAmountInput');
     const feeBoxEl = document.getElementById('adminFeeBreakdownBox');
     const pkgPriceEl = document.getElementById('adminPackagePriceText');
+    const cardFeeCheckboxEl = document.getElementById('adminAdditionalNewCard');
+    const cardFeeRowEl = document.getElementById('adminCardFeeRow');
+    const cardFeeTextEl = document.getElementById('adminCardFeeText');
     const ptFeeRowEl = document.getElementById('adminPtFeeRow');
     const ptPriceEl = document.getElementById('adminPtPriceText');
     const ptPenaltyRowEl = document.getElementById('adminPtPenaltyRow');
@@ -253,8 +268,11 @@ document.addEventListener('DOMContentLoaded', function () {
         const ptPenalty = (appliesPenalty && isPtExpired && selectedMember) ? (Number(selectedMember.pt_penalty || 0) || 0) : 0;
         const needsRegFee = selectedMember ? Boolean(selectedMember.needs_registration_fee) : false;
         const regFee = needsRegFee ? 25000 : 0;
+        const cardFee = (cardFeeCheckboxEl && cardFeeCheckboxEl.checked)
+            ? (Number(cardFeeCheckboxEl.dataset.cardFee || 0) || 0)
+            : 0;
 
-        if (!hasPlan && !needsRegFee && ptFee === 0 && ptPenalty === 0) {
+        if (!hasPlan && !needsRegFee && cardFee === 0 && ptFee === 0 && ptPenalty === 0) {
             feeBoxEl.style.display = 'none';
             return;
         }
@@ -263,16 +281,18 @@ document.addEventListener('DOMContentLoaded', function () {
         if (hasPlan) {
             const isStudent = selectedMember && selectedMember.category === 'student';
             pkgPrice = Number(isStudent ? selectedOpt.dataset.studentPrice : selectedOpt.dataset.generalPrice) || 0;
-            amountInputEl.value = pkgPrice + regFee + ptFee + ptPenalty;
+            amountInputEl.value = pkgPrice + regFee + cardFee + ptFee + ptPenalty;
         } else {
-            pkgPrice = Math.max(0, (Number(amountInputEl.value) || 0) - regFee - ptFee - ptPenalty);
-            if ((ptFee + ptPenalty) > 0 && Number(amountInputEl.value || 0) < ptFee + ptPenalty + regFee) {
-                amountInputEl.value = pkgPrice + regFee + ptFee + ptPenalty;
+            pkgPrice = Math.max(0, (Number(amountInputEl.value) || 0) - regFee - cardFee - ptFee - ptPenalty);
+            if ((cardFee + ptFee + ptPenalty) > 0 && Number(amountInputEl.value || 0) < cardFee + ptFee + ptPenalty + regFee) {
+                amountInputEl.value = pkgPrice + regFee + cardFee + ptFee + ptPenalty;
             }
         }
 
         feeBoxEl.style.display = 'block';
         if (pkgPriceEl) pkgPriceEl.textContent = formatRp(pkgPrice);
+        if (cardFeeRowEl) cardFeeRowEl.style.display = cardFee > 0 ? 'flex' : 'none';
+        if (cardFeeTextEl) cardFeeTextEl.textContent = formatRp(cardFee);
         if (ptFeeRowEl) ptFeeRowEl.style.display = ptFee > 0 ? 'flex' : 'none';
         if (ptPriceEl) ptPriceEl.textContent = formatRp(ptFee);
         if (ptPenaltyRowEl) ptPenaltyRowEl.style.display = ptPenalty > 0 ? 'flex' : 'none';
@@ -283,7 +303,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         if (ptPenaltyTextEl) ptPenaltyTextEl.textContent = formatRp(ptPenalty);
         if (regFeeRowEl) regFeeRowEl.style.display = needsRegFee ? 'flex' : 'none';
-        if (totalPriceEl) totalPriceEl.textContent = formatRp(pkgPrice + regFee + ptFee + ptPenalty);
+        if (totalPriceEl) totalPriceEl.textContent = formatRp(pkgPrice + regFee + cardFee + ptFee + ptPenalty);
     }
 
     if (planSelectEl) {
@@ -291,6 +311,9 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     if (ptSelectEl) {
         ptSelectEl.addEventListener('change', updateAdminFeeBreakdown);
+    }
+    if (cardFeeCheckboxEl) {
+        cardFeeCheckboxEl.addEventListener('change', updateAdminFeeBreakdown);
     }
     if (amountInputEl) {
         amountInputEl.addEventListener('input', function () {

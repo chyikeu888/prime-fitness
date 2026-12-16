@@ -78,7 +78,7 @@
     @endforeach
 </div>
 
-<div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
+<div class="admin-grid-2">
 
     {{-- Recent Members --}}
     <div>
@@ -123,7 +123,7 @@
         </div>
         <div class="admin-table-wrap" style="margin-bottom:20px;">
             @forelse($plans as $plan)
-            <div style="padding:16px 18px;border-bottom:1px solid rgba(159,178,189,.08);display:flex;justify-content:space-between;align-items:center;">
+            <div style="padding:16px 18px;border-bottom:1px solid rgba(159,178,189,.08);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
                 <div>
                     <div style="font-size:9px;color:var(--muted);letter-spacing:.1em;text-transform:uppercase;">{{ $plan->duration_months }} BULAN</div>
                     <div style="font-weight:700;margin-top:3px;">{{ $plan->name }}</div>

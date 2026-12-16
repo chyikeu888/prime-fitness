@@ -9,7 +9,7 @@
             Terintegrasi 2 arah dengan Google Sheets <strong style="color:var(--cyan);">DAFTAR_MEMBER_PRIME_FITNESS</strong>
         </div>
     </div>
-    <div style="display:flex;gap:10px;align-items:center;">
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
         <form method="POST" action="{{ route('admin.members.sync') }}" style="display:inline;">
             @csrf
             <button type="submit" class="btn btn-outline">↻ Sinkronkan Sheets</button>

@@ -37,11 +37,7 @@
         </div>
     </header>
 
-    <div class="member-mobile-nav container">
-        <a href="{{ route('member.dashboard') }}" class="{{ request()->routeIs('member.dashboard') ? 'active' : '' }}">Beranda</a>
-        <a href="{{ route('member.payments') }}" class="{{ request()->routeIs('member.payments*') ? 'active' : '' }}">Pembayaran</a>
-        <a href="{{ route('member.profile') }}" class="{{ request()->routeIs('member.profile') ? 'active' : '' }}">Profil</a>
-    </div>
+    @include('member.partials.mobile-nav')
 
     {{-- Main Content --}}
     <div class="container member-main">
@@ -129,78 +125,25 @@
             </div>
 
             @if($member->personalTrainer)
-            <div class="member-pt-banner {{ ($member->is_pt_ended || $member->is_pt_expired) ? 'member-pt-banner--ended' : '' }}" id="memberPtBanner">
-                <div class="member-pt-left">
-                    <span class="member-pt-badge">{{ $member->using_pt_label }}</span>
-                    <span class="member-pt-coach">{{ $member->personalTrainer->name }}</span>
-                    @if($member->pt_sessions)
-                    <span class="member-pt-sessions">• {{ $member->pt_session_label }}</span>
-                    <span class="member-pt-sessions {{ $member->is_pt_ended ? 'member-pt-sessions--ended' : '' }}">• {{ $member->pt_session_status_text }}</span>
-                    @endif
-                    @if($member->pt_expires_at)
-                        @if($member->is_pt_expired)
-                        <span class="member-pt-sessions member-pt-sessions--ended">
-                            • Masa Aktif PT Expired ({{ $member->pt_expires_at->format('d M Y') }} · Lewat {{ $member->pt_overdue_days }} hari{{ $member->pt_reactivation_penalty > 0 ? ' · Denda Rp ' . number_format($member->pt_reactivation_penalty, 0, ',', '.') : '' }})
-                        </span>
-                        @else
-                        <span class="member-pt-sessions">
-                            • Masa Aktif PT s/d {{ $member->pt_expires_at->format('d M Y') }} ({{ $member->pt_days_remaining }} hari tersisa)
-                        </span>
-                        @endif
-                    @endif
-                </div>
-                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-                    @if($member->is_pt_expired)
-                    <a href="{{ route('member.payments') }}" style="font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#04202a;background:#fbbf24;padding:5px 10px;text-decoration:none;">
-                        Aktifkan Kembali PT
-                    </a>
-                    @elseif($member->pt_expires_at && $member->pt_days_remaining <= 3)
-                    <a href="{{ route('member.payments') }}" style="font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#04202a;background:var(--cyan);padding:5px 10px;text-decoration:none;">
-                        Perpanjang Sesi PT
-                    </a>
-                    @endif
-                    <span class="member-pt-status {{ ($member->is_pt_ended || $member->is_pt_expired) ? 'member-pt-status--ended' : '' }}">
-                        @if($member->is_pt_expired)
-                            PT Expired ({{ $member->pt_overdue_days }} Hari)
-                        @elseif($member->pt_expires_at && $member->pt_days_remaining <= 3)
-                            Segera Berakhir ({{ $member->pt_days_remaining }} Hari Lagi)
-                        @elseif($member->is_pt_ended)
-                            Sesi Selesai ({{ $member->pt_sessions_completed }}/{{ $member->pt_total_sessions }})
-                        @else
-                            Personal Trainer Aktif
-                        @endif
-                    </span>
-                </div>
-            </div>
-            @if($member->pt_expires_at && ($member->is_pt_expired || $member->pt_days_remaining <= 3))
-            <div style="margin-top:10px;padding:10px 16px;background:rgba(245,158,11,0.09);border:1px solid rgba(245,158,11,0.35);color:#fde68a;font-size:12px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
-                <span>
-                    @if($member->is_pt_expired)
-                        <strong>Pengingat Sesi PT:</strong> Sesi PT bersama <strong>{{ $member->personalTrainer->name }}</strong> sudah lewat <strong>{{ $member->pt_overdue_days }} hari</strong> ({{ $member->pt_expires_at->format('d M Y') }}). Apakah Anda ingin memperpanjang / mengaktifkan kembali?{{ $member->pt_reactivation_penalty > 0 ? ' (Denda Rp ' . number_format($member->pt_reactivation_penalty, 0, ',', '.') . ')' : '' }}
-                    @else
-                        <strong>Pengingat Sesi PT:</strong> Masa aktif sesi PT bersama <strong>{{ $member->personalTrainer->name }}</strong> tinggal <strong>{{ $member->pt_days_remaining }} hari lagi</strong> (berakhir {{ $member->pt_expires_at->format('d M Y') }}). Apakah Anda ingin memperpanjang sesi PT?
-                    @endif
-                </span>
-            </div>
-            @endif
+                @include('member.partials.pt-status-card')
             @endif
 
-            <div class="membership-includes" style="display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);">
-                <div style="display:flex;align-items:center;gap:14px;min-height:72px;padding:0 24px;border-right:1px solid var(--line);">
+            <div class="membership-includes" style="margin-top:18px;">
+                <div>
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--cyan)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7v10M3 9v6M18 7v10M21 9v6M6 12h12"/></svg>
                     <div>
                         <div style="font-size:10px;text-transform:uppercase;letter-spacing:.08em;">Angkat Beban</div>
                         <div style="color:var(--muted);font-size:10px;">Akses penuh</div>
                     </div>
                 </div>
-                <div style="display:flex;align-items:center;gap:14px;min-height:72px;padding:0 24px;border-right:1px solid var(--line);">
+                <div>
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--cyan)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg>
                     <div>
                         <div style="font-size:10px;text-transform:uppercase;letter-spacing:.08em;">Treadmill</div>
                         <div style="color:var(--muted);font-size:10px;">Akses penuh</div>
                     </div>
                 </div>
-                <div style="display:flex;align-items:center;gap:14px;min-height:72px;padding:0 24px;">
+                <div>
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--cyan)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="m15 9 5-5M17 4h3v3"/></svg>
                     <div>
                         <div style="font-size:10px;text-transform:uppercase;letter-spacing:.08em;">Area Boxing</div>
@@ -212,25 +155,16 @@
 
             @if(!$member->start_date || !$member->end_date)
                 @if($member->personalTrainer)
-                <div class="member-pt-banner" id="memberPtBanner" style="margin-top:0;border-top:1px solid var(--line);">
-                    <div class="member-pt-left">
-                        <span class="member-pt-badge">{{ $member->using_pt_label }}</span>
-                        <span class="member-pt-coach">{{ $member->personalTrainer->name }}</span>
-                        @if($member->pt_sessions)
-                        <span class="member-pt-sessions">• {{ $member->pt_session_label }}</span>
-                        @endif
-                    </div>
-                    <span class="member-pt-status">Personal Trainer Aktif</span>
-                </div>
+                    @include('member.partials.pt-status-card')
                 @endif
             @endif
 
-            <div class="membership-card-footer" style="display:flex;align-items:center;justify-content:space-between;padding-top:28px;border-top:1px solid var(--line);margin-top:0;">
+            <div class="membership-card-footer">
                 <div>
                     <div style="color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px;">Kode Member</div>
                     <strong style="font:italic 900 20px var(--font-barlow);letter-spacing:.05em;color:var(--cyan);">{{ $member->member_code }}</strong>
                 </div>
-                <div style="text-align:right;">
+                <div class="membership-footer-pay">
                     <div style="color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px;">Status Pembayaran</div>
                     <span style="font-size:11px;font-weight:700;color:{{ $member->payment_status === 'paid' ? 'var(--cyan)' : 'var(--red)' }};">
                         {{ $member->payment_status === 'paid' ? '✓ Lunas' : '⚠ Belum Bayar' }}
@@ -243,25 +177,25 @@
         </div>
 
         {{-- Info Grid --}}
-        <div class="member-info-grid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:24px;">
-            <article style="min-height:120px;padding:24px;background:var(--card);border:1px solid var(--line);">
+        <div class="member-info-grid member-info-grid--stack">
+            <article>
                 <span class="dashboard-eyebrow">Kode Member</span>
-                <div style="font:italic 900 22px var(--font-barlow);margin-top:8px;color:var(--text);">{{ $member->member_code }}</div>
-                <div style="color:var(--muted);font-size:11px;margin-top:4px;">Tunjukkan ke admin saat check-in</div>
+                <div class="member-info-val">{{ $member->member_code }}</div>
+                <div class="member-info-desc">Tunjukkan ke admin saat check-in</div>
             </article>
-            <article style="min-height:120px;padding:24px;background:var(--card);border:1px solid var(--line);">
+            <article>
                 <span class="dashboard-eyebrow">Kategori</span>
-                <div style="font:italic 900 22px var(--font-barlow);margin-top:8px;color:var(--cyan);">{{ strtoupper($member->category_label) }}</div>
-                <div style="color:var(--muted);font-size:11px;margin-top:4px;">
+                <div class="member-info-val is-cyan">{{ strtoupper($member->category_label) }}</div>
+                <div class="member-info-desc">
                     @if($member->category === 'student') Harga khusus pelajar / mahasiswa
                     @else Harga umum / reguler
                     @endif
                 </div>
             </article>
-            <article style="min-height:120px;padding:24px;background:var(--card);border:1px solid var(--line);">
+            <article>
                 <span class="dashboard-eyebrow">Kontak WhatsApp</span>
-                <div style="font:italic 900 22px var(--font-barlow);margin-top:8px;color:var(--text);">{{ $member->phone }}</div>
-                <div style="color:var(--muted);font-size:11px;margin-top:4px;">Untuk notifikasi & perpanjangan</div>
+                <div class="member-info-val">{{ $member->phone }}</div>
+                <div class="member-info-desc">Untuk notifikasi &amp; perpanjangan</div>
             </article>
         </div>
 

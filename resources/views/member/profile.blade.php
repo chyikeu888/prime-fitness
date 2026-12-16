@@ -39,11 +39,7 @@
         </div>
     </header>
 
-    <div class="member-mobile-nav container">
-        <a href="{{ route('member.dashboard') }}">Beranda</a>
-        <a href="{{ route('member.payments') }}">Pembayaran</a>
-        <a href="{{ route('member.profile') }}" class="active">Profil</a>
-    </div>
+    @include('member.partials.mobile-nav')
 
     {{-- Main Content --}}
     <div class="container member-main profile-main">

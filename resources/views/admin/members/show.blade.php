@@ -211,11 +211,12 @@
                     <td style="font-family:monospace;font-size:11px;">{{ $pay->reference }}</td>
                     <td style="color:var(--cyan);font-weight:700;">
                         {{ $pay->amount_formatted }}
-                        @if($pay->registration_fee > 0 || $pay->pt_amount > 0 || $pay->pt_penalty_amount > 0)
+                        @if($pay->registration_fee > 0 || $pay->additional_card_fee > 0 || $pay->pt_amount > 0 || $pay->pt_penalty_amount > 0)
                         <div style="font-size:9px;color:var(--muted);font-weight:500;">
                             Paket Rp {{ number_format($pay->effective_package_amount, 0, ',', '.') }}
                             @if($pay->pt_amount > 0) + PT ({{ $pay->personalTrainer?->short_name ?? 'PT' }} {{ $pay->pt_sessions }}x) Rp {{ number_format($pay->pt_amount, 0, ',', '.') }} @endif
                             @if($pay->pt_penalty_amount > 0) + Denda PT Rp {{ number_format($pay->pt_penalty_amount, 0, ',', '.') }} @endif
+                            @if($pay->additional_card_fee > 0) + New Card Rp {{ number_format($pay->additional_card_fee, 0, ',', '.') }} @endif
                             @if($pay->registration_fee > 0) + Daftar Rp {{ number_format($pay->registration_fee, 0, ',', '.') }} @endif
                         </div>
                         @endif

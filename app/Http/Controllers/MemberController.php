@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Member;
+use App\Models\MembershipAddon;
 use App\Models\MembershipPlan;
 use App\Models\Payment;
 use App\Models\PersonalTrainer;
@@ -191,6 +192,7 @@ class MemberController extends Controller
             : today();
 
         $registrationFee = $member->shouldPayRegistrationFee() ? Member::REGISTRATION_FEE : 0;
+        $additionalCardAddon = MembershipAddon::additionalNewCard();
         $ptOverdueDays = $member->pt_overdue_days;
         $ptPenaltyAmount = $member->pt_reactivation_penalty;
 
@@ -204,6 +206,7 @@ class MemberController extends Controller
             'selectedPtSelection',
             'periodStart',
             'registrationFee',
+            'additionalCardAddon',
             'ptOverdueDays',
             'ptPenaltyAmount'
         ));
@@ -219,9 +222,10 @@ class MemberController extends Controller
         }
 
         $validated = $request->validate([
-            'plan_id'      => 'required|exists:membership_plans,id',
-            'pt_selection' => 'nullable|string',
-            'method'       => 'required|in:cash,qris',
+            'plan_id'             => 'required|exists:membership_plans,id',
+            'pt_selection'        => 'nullable|string',
+            'additional_new_card' => 'nullable|boolean',
+            'method'              => 'required|in:cash,qris',
         ], [
             'plan_id.required' => 'Pilih paket membership terlebih dahulu.',
             'plan_id.exists'   => 'Paket membership tidak ditemukan.',
@@ -256,8 +260,12 @@ class MemberController extends Controller
 
         $packageAmount = $member->category === 'student' ? $plan->student_price : $plan->general_price;
         $registrationFee = $member->shouldPayRegistrationFee() ? Member::REGISTRATION_FEE : 0;
+        $additionalCardAddon = MembershipAddon::additionalNewCard();
+        $additionalCardFee = ($request->boolean('additional_new_card') && $additionalCardAddon->is_active)
+            ? (int) $additionalCardAddon->price
+            : 0;
         $ptAmount = $pt['price'];
-        $amount = $packageAmount + $registrationFee + $ptAmount + $ptPenaltyAmount;
+        $amount = $packageAmount + $registrationFee + $additionalCardFee + $ptAmount + $ptPenaltyAmount;
         $method = $validated['method'];
 
         $periodStart = ($member->end_date && $member->end_date->isFuture())
@@ -275,6 +283,7 @@ class MemberController extends Controller
             'pt_expiry_days'      => $pt['expiry_days'] ?: null,
             'package_amount'      => $packageAmount,
             'registration_fee'    => $registrationFee,
+            'additional_card_fee' => $additionalCardFee,
             'pt_amount'           => $ptAmount,
             'pt_penalty_amount'   => $ptPenaltyAmount,
             'amount'              => $amount,

@@ -507,9 +507,56 @@
             grid-template-columns: repeat(2, 1fr);
         }
     }
+    .analytics-stat-grid--two {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        margin-bottom: 20px;
+    }
+    .analytics-stat-card,
+    .analytics-panel {
+        min-width: 0;
+        overflow-wrap: break-word;
+    }
+    .analytics-panel table,
+    .analytics-panel th,
+    .analytics-panel td {
+        overflow-wrap: normal;
+        word-break: normal;
+    }
+    .analytics-donut-box svg {
+        width: 100%;
+        height: 100%;
+        display: block;
+    }
+
     @media (max-width: 560px) {
-        .analytics-stat-grid {
+        .analytics-stat-grid,
+        .analytics-stat-grid--two {
             grid-template-columns: 1fr;
+        }
+        .analytics-panel {
+            padding: 18px 16px;
+        }
+        .analytics-donut-box {
+            width: 172px;
+            height: 172px;
+            margin: 0 auto;
+        }
+        .analytics-donut-center {
+            padding: 16px;
+        }
+        .analytics-donut-center strong {
+            font-family: var(--font-figtree), sans-serif;
+            font-style: normal;
+            font-weight: 800;
+            font-size: 28px;
+            line-height: 1.05;
+        }
+        .analytics-donut-center span {
+            font-size: 11px;
+            margin-top: 4px;
+        }
+        .analytics-legend {
+            gap: 8px 14px;
         }
     }
 </style>
@@ -588,7 +635,7 @@
 </div>
 
 {{-- 1b. Kartu Reminder Masa Aktif Personal Trainer (PT) --}}
-<div class="analytics-stat-grid" style="grid-template-columns: repeat(2, 1fr); margin-bottom: 20px;">
+<div class="analytics-stat-grid analytics-stat-grid--two">
     <a href="{{ route('admin.analytics.index', ['category' => 'pt_expiring']) }}#daftar-member" class="analytics-stat-card {{ $selectedCategory === 'pt_expiring' ? 'is-selected' : '' }}">
         <div class="analytics-stat-icon is-amber">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>

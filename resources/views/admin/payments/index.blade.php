@@ -11,6 +11,8 @@
         display: flex;
         flex-direction: column;
         gap: 12px;
+        width: 100%;
+        min-width: 0;
     }
     .payments-filter-row1 {
         display: grid;
@@ -23,9 +25,14 @@
         gap: 10px;
         align-items: center;
     }
+    .payments-filter-row1 > *,
+    .payments-filter-row2 > *,
+    .payments-summary-grid > * {
+        min-width: 0;
+    }
     .payments-summary-grid {
         display: grid;
-        grid-template-columns: repeat(4, 1fr);
+        grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 12px;
         margin-bottom: 18px;
     }
@@ -33,14 +40,24 @@
         .payments-filter-row1,
         .payments-filter-row2,
         .payments-summary-grid {
-            grid-template-columns: 1fr 1fr;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
         }
     }
     @media (max-width: 600px) {
+        .payments-filter-bar {
+            padding: 14px;
+        }
         .payments-filter-row1,
         .payments-filter-row2,
         .payments-summary-grid {
             grid-template-columns: 1fr;
+        }
+        .payments-filter-actions {
+            width: 100%;
+        }
+        .payments-filter-actions .btn {
+            flex: 1;
+            min-height: 42px;
         }
     }
 </style>
@@ -129,7 +146,7 @@
             <option value="{{ $y }}" {{ (string) $activeYear === (string) $y ? 'selected' : '' }}>{{ $y }}</option>
             @endforeach
         </select>
-        <div style="display:flex;gap:8px;">
+        <div class="payments-filter-actions" style="display:flex;gap:8px;">
             <button type="submit" class="btn btn-cyan">Cari</button>
             @if(!empty($filters))
             <a href="{{ route('admin.payments.index', ['reset' => 1]) }}" class="btn btn-outline">Reset</a>
@@ -158,6 +175,7 @@
         <div style="font-size:10px;color:var(--muted);margin-top:2px;">
             Paket Rp {{ number_format($summary['package_total'], 0, ',', '.') }}
             @if($summary['registration_total'] > 0) + Daftar Rp {{ number_format($summary['registration_total'], 0, ',', '.') }} @endif
+            @if(($summary['additional_card_total'] ?? 0) > 0) + New Card Rp {{ number_format($summary['additional_card_total'], 0, ',', '.') }} @endif
         </div>
     </div>
     <div style="background:var(--card);border:1px solid var(--line);padding:14px 16px;">
@@ -208,6 +226,11 @@
                     @if($pay->registration_fee > 0)
                     <div style="font-size:9px;color:var(--muted);margin-top:2px;">
                         + Daftar Rp {{ number_format($pay->registration_fee, 0, ',', '.') }}
+                    </div>
+                    @endif
+                    @if($pay->additional_card_fee > 0)
+                    <div style="font-size:9px;color:#fbbf24;font-weight:700;margin-top:2px;">
+                        + Additional New Card Rp {{ number_format($pay->additional_card_fee, 0, ',', '.') }}
                     </div>
                     @endif
                 </td>

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\MembershipAddon;
 use App\Models\MembershipPlan;
 use App\Models\PersonalTrainer;
 use Illuminate\Http\Request;
@@ -15,12 +16,39 @@ class MembershipPlanController extends Controller
     {
         $plans = MembershipPlan::withCount('members')->orderBy('duration_months')->get();
         $trainers = PersonalTrainer::withCount('members')->orderBy('sort_order')->orderBy('id')->get();
+        $additionalNewCard = MembershipAddon::additionalNewCard();
         $activeTab = $request->query('tab', session('plans_tab', 'membership'));
         if (!in_array($activeTab, ['membership', 'pt'], true)) {
             $activeTab = 'membership';
         }
 
-        return view('admin.plans.index', compact('plans', 'trainers', 'activeTab'));
+        return view('admin.plans.index', compact('plans', 'trainers', 'additionalNewCard', 'activeTab'));
+    }
+
+    public function updateAdditionalNewCard(Request $request)
+    {
+        $validated = $request->validate([
+            'name'        => 'required|string|max:100',
+            'description' => 'nullable|string|max:255',
+            'price'       => 'required|integer|min:0',
+            'is_active'   => 'nullable|boolean',
+        ], [
+            'name.required'  => 'Nama biaya tambahan wajib diisi.',
+            'price.required' => 'Harga Additional New Card wajib diisi.',
+        ]);
+
+        $addon = MembershipAddon::additionalNewCard();
+        $addon->update([
+            'name'        => trim($validated['name']),
+            'description' => filled($validated['description'] ?? null)
+                ? trim((string) $validated['description'])
+                : 'Denda jika kartu member yang digunakan untuk perpanjang member hilang',
+            'price'       => (int) $validated['price'],
+            'is_active'   => $request->boolean('is_active', false),
+        ]);
+
+        return redirect()->route('admin.plans.index', ['tab' => 'membership'])
+            ->with('success', 'Pengaturan Additional New Card berhasil diperbarui dan tersinkron ke halaman Pembayaran.');
     }
 
     public function store(Request $request)

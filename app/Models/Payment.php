@@ -18,6 +18,7 @@ class Payment extends Model
         'pt_expiry_days',
         'package_amount',
         'registration_fee',
+        'additional_card_fee',
         'pt_amount',
         'pt_penalty_amount',
         'amount',
@@ -39,6 +40,7 @@ class Payment extends Model
         'member_confirmed_at' => 'datetime',
         'package_amount' => 'integer',
         'registration_fee' => 'integer',
+        'additional_card_fee' => 'integer',
         'pt_sessions' => 'integer',
         'pt_bonus_sessions' => 'integer',
         'pt_expiry_days' => 'integer',
@@ -69,7 +71,7 @@ class Payment extends Model
 
     public function getEffectivePackageAmountAttribute(): int
     {
-        return $this->package_amount ?? max(0, (int) $this->amount - (int) $this->registration_fee - (int) $this->pt_amount - (int) $this->pt_penalty_amount);
+        return $this->package_amount ?? max(0, (int) $this->amount - (int) $this->registration_fee - (int) $this->additional_card_fee - (int) $this->pt_amount - (int) $this->pt_penalty_amount);
     }
 
     public function getDisplayDateAttribute(): ?\Illuminate\Support\Carbon

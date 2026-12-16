@@ -7,15 +7,15 @@
 {{-- ══ HEADER ══ --}}
 <header class="site-header">
     @include('partials.brand-lockup')
-    <nav>
-        <button onclick="document.getElementById('fasilitas').scrollIntoView({behavior:'smooth'})">Fasilitas</button>
-        <button onclick="document.getElementById('paket').scrollIntoView({behavior:'smooth'})">Paket</button>
-        <button onclick="document.getElementById('lokasi').scrollIntoView({behavior:'smooth'})">Lokasi</button>
-        <button onclick="document.getElementById('tentang').scrollIntoView({behavior:'smooth'})">Tentang</button>
+    <nav id="mobileNav">
+        <button type="button" onclick="document.getElementById('fasilitas').scrollIntoView({behavior:'smooth'})">Fasilitas</button>
+        <button type="button" onclick="document.getElementById('paket').scrollIntoView({behavior:'smooth'})">Paket</button>
+        <button type="button" onclick="document.getElementById('lokasi').scrollIntoView({behavior:'smooth'})">Lokasi</button>
+        <button type="button" onclick="document.getElementById('tentang').scrollIntoView({behavior:'smooth'})">Tentang</button>
         <a href="{{ route('login') }}" class="mobile-login">Masuk</a>
     </nav>
     <a href="{{ route('login') }}" class="angle-btn desktop-login"><span>Masuk</span></a>
-    <button class="menu-toggle" id="menuToggle" aria-expanded="false" aria-label="Menu">
+    <button type="button" class="menu-toggle" id="menuToggle" aria-expanded="false" aria-controls="mobileNav" aria-label="Menu">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
     </button>
 </header>

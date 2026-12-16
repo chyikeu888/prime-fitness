@@ -64,9 +64,64 @@
         padding: 8px 10px;
         font-size: 11px;
     }
+    .additional-card-form {
+        display: grid;
+        grid-template-columns: 1.1fr 1.6fr 0.9fr auto;
+        gap: 10px;
+        align-items: end;
+    }
+    .additional-card-submit {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        align-items: flex-end;
+    }
+    .pt-meta-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+    }
+    .pt-pkg-scroll {
+        width: 100%;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+    .pt-pkg-header {
+        display: grid;
+        grid-template-columns: 0.7fr 0.7fr 0.85fr 1.15fr auto;
+        gap: 8px;
+        color: var(--muted);
+        font-size: 9px;
+        text-transform: uppercase;
+        letter-spacing: .06em;
+        margin-bottom: 4px;
+    }
     @media (max-width: 1024px) {
         .plans-split-grid {
             grid-template-columns: 1fr;
+        }
+        .additional-card-form {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+    @media (max-width: 640px) {
+        .additional-card-form,
+        .pt-meta-grid {
+            grid-template-columns: 1fr;
+        }
+        .additional-card-submit {
+            flex-direction: row;
+            align-items: center;
+            justify-content: space-between;
+            width: 100%;
+            margin-top: 4px;
+        }
+        .additional-card-submit .btn {
+            min-width: 110px;
+        }
+        .pt-pkg-header,
+        .pt-pkg-rows {
+            min-width: 410px;
         }
     }
 </style>
@@ -151,42 +206,84 @@
             </form>
         </div>
 
-        {{-- Plans List --}}
-        <div class="admin-table-wrap">
-            <table>
-                <thead>
-                    <tr><th>Nama</th><th>Durasi</th><th>Harga Pelajar</th><th>Harga Umum</th><th>Member</th><th>Status</th><th></th></tr>
-                </thead>
-                <tbody>
-                    @forelse($plans as $plan)
-                    <tr>
-                        <td style="font-weight:700;">{{ $plan->name }}</td>
-                        <td>{{ $plan->duration_months }} bulan</td>
-                        <td style="color:var(--cyan);font-weight:700;">{{ $plan->student_price_formatted }}</td>
-                        <td style="color:var(--cyan);font-weight:700;">{{ $plan->general_price_formatted }}</td>
-                        <td>{{ $plan->members_count }}</td>
-                        <td>
-                            <span class="badge {{ $plan->is_active ? 'badge-active' : 'badge-expired' }}">
-                                {{ $plan->is_active ? 'Aktif' : 'Nonaktif' }}
-                            </span>
-                        </td>
-                        <td>
-                            <div style="display:flex;gap:6px;">
-                                <button type="button" class="btn btn-outline btn-sm" onclick="openEdit({{ $plan->id }}, @js($plan->name), {{ $plan->duration_months }}, {{ $plan->student_price }}, {{ $plan->general_price }}, {{ $plan->is_active ? 1 : 0 }})">Edit</button>
-                                @if($plan->members_count === 0)
-                                <form method="POST" action="{{ route('admin.plans.destroy', $plan) }}" onsubmit="return confirm('Hapus paket ini?')">
-                                    @csrf @method('DELETE')
-                                    <button type="submit" class="btn btn-red btn-sm">Hapus</button>
-                                </form>
-                                @endif
-                            </div>
-                        </td>
-                    </tr>
-                    @empty
-                    <tr><td colspan="7" style="text-align:center;color:var(--muted);padding:40px;">Belum ada paket membership.</td></tr>
-                    @endforelse
-                </tbody>
-            </table>
+        {{-- Plans List + Additional New Card --}}
+        <div style="display:grid;gap:18px;align-content:start;">
+            <div class="admin-table-wrap">
+                <table>
+                    <thead>
+                        <tr><th>Nama</th><th>Durasi</th><th>Harga Pelajar</th><th>Harga Umum</th><th>Member</th><th>Status</th><th></th></tr>
+                    </thead>
+                    <tbody>
+                        @forelse($plans as $plan)
+                        <tr>
+                            <td style="font-weight:700;">{{ $plan->name }}</td>
+                            <td>{{ $plan->duration_months }} bulan</td>
+                            <td style="color:var(--cyan);font-weight:700;">{{ $plan->student_price_formatted }}</td>
+                            <td style="color:var(--cyan);font-weight:700;">{{ $plan->general_price_formatted }}</td>
+                            <td>{{ $plan->members_count }}</td>
+                            <td>
+                                <span class="badge {{ $plan->is_active ? 'badge-active' : 'badge-expired' }}">
+                                    {{ $plan->is_active ? 'Aktif' : 'Nonaktif' }}
+                                </span>
+                            </td>
+                            <td>
+                                <div style="display:flex;gap:6px;">
+                                    <button type="button" class="btn btn-outline btn-sm" onclick="openEdit({{ $plan->id }}, @js($plan->name), {{ $plan->duration_months }}, {{ $plan->student_price }}, {{ $plan->general_price }}, {{ $plan->is_active ? 1 : 0 }})">Edit</button>
+                                    @if($plan->members_count === 0)
+                                    <form method="POST" action="{{ route('admin.plans.destroy', $plan) }}" onsubmit="return confirm('Hapus paket ini?')">
+                                        @csrf @method('DELETE')
+                                        <button type="submit" class="btn btn-red btn-sm">Hapus</button>
+                                    </form>
+                                    @endif
+                                </div>
+                            </td>
+                        </tr>
+                        @empty
+                        <tr><td colspan="7" style="text-align:center;color:var(--muted);padding:40px;">Belum ada paket membership.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+
+            {{-- Additional New Card (Denda Kartu Member Hilang Saat Perpanjang) --}}
+            <div style="background:var(--card);border:1px solid rgba(41,194,236,0.35);padding:20px 22px;">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+                    <div>
+                        <div style="font-weight:800;font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--cyan);">
+                            {{ $additionalNewCard->name }} — {{ $additionalNewCard->price_formatted }}
+                        </div>
+                        <div style="font-size:11px;color:var(--muted);margin-top:4px;">
+                            {{ $additionalNewCard->description }}
+                        </div>
+                    </div>
+                    <span class="badge {{ $additionalNewCard->is_active ? 'badge-active' : 'badge-expired' }}">
+                        {{ $additionalNewCard->is_active ? 'Aktif di Pembayaran' : 'Nonaktif' }}
+                    </span>
+                </div>
+
+                <form method="POST" action="{{ route('admin.plans.additional-card.update') }}" class="additional-card-form">
+                    @csrf @method('PUT')
+                    <div class="form-group" style="margin:0;">
+                        <label>Nama Biaya *</label>
+                        <input type="text" name="name" class="form-control" value="{{ old('name', $additionalNewCard->name) }}" required>
+                    </div>
+                    <div class="form-group" style="margin:0;">
+                        <label>Keterangan Denda</label>
+                        <input type="text" name="description" class="form-control" value="{{ old('description', $additionalNewCard->description) }}">
+                    </div>
+                    <div class="form-group" style="margin:0;">
+                        <label>Harga Denda (Rp) *</label>
+                        <input type="number" name="price" class="form-control" value="{{ old('price', $additionalNewCard->price) }}" min="0" required>
+                    </div>
+                    <div class="additional-card-submit">
+                        <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text);margin:0;">
+                            <input type="checkbox" name="is_active" value="1" {{ $additionalNewCard->is_active ? 'checked' : '' }}>
+                            Aktif
+                        </label>
+                        <button type="submit" class="btn btn-cyan btn-sm">Simpan</button>
+                    </div>
+                </form>
+            </div>
         </div>
     </div>
 </div>
@@ -214,7 +311,7 @@
                     <label>Nama Coach *</label>
                     <input type="text" name="name" class="form-control" value="{{ old('name') }}" placeholder="Contoh: Coach Onoy" required>
                 </div>
-                <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+                <div class="pt-meta-grid">
                     <div class="form-group">
                         <label>Nama Badge (Beranda)</label>
                         <input type="text" name="short_name" class="form-control" value="{{ old('short_name') }}" placeholder="Otomatis: ONOY">
@@ -234,19 +331,21 @@
                         <label style="margin:0;">Paket Sesi &amp; Harga (Rp) *</label>
                         <button type="button" class="btn btn-outline btn-sm" onclick="addPtPackageRow('addPtPkgRows')">+ Tambah Sesi</button>
                     </div>
-                    <div style="display:grid;grid-template-columns:0.7fr 0.7fr 0.85fr 1.15fr auto;gap:8px;color:var(--muted);font-size:9px;text-transform:uppercase;letter-spacing:.06em;margin-bottom:2px;">
-                        <span>Sesi</span><span>Free</span><span>Expired (Hari)</span><span>Harga (Rp)</span><span></span>
-                    </div>
-                    <div id="addPtPkgRows" class="pt-pkg-rows">
-                        @foreach([['sessions' => 6, 'bonus' => 0, 'expiry' => 21, 'price' => 600000], ['sessions' => 12, 'bonus' => 1, 'expiry' => 42, 'price' => 1200000], ['sessions' => 18, 'bonus' => 2, 'expiry' => 63, 'price' => 1800000]] as $idx => $defaultPkg)
-                        <div class="pt-pkg-row">
-                            <input type="number" name="packages[{{ $idx }}][sessions]" class="form-control" value="{{ $defaultPkg['sessions'] }}" min="1" placeholder="6" required>
-                            <input type="number" name="packages[{{ $idx }}][bonus_sessions]" class="form-control" value="{{ $defaultPkg['bonus'] }}" min="0" placeholder="0">
-                            <input type="number" name="packages[{{ $idx }}][expiry_days]" class="form-control" value="{{ $defaultPkg['expiry'] }}" min="1" max="365" placeholder="21" required>
-                            <input type="number" name="packages[{{ $idx }}][price]" class="form-control" value="{{ $defaultPkg['price'] }}" min="0" placeholder="600000" required>
-                            <button type="button" class="btn btn-red btn-sm" onclick="removePtPackageRow(this)" title="Hapus baris">×</button>
+                    <div class="pt-pkg-scroll">
+                        <div class="pt-pkg-header">
+                            <span>Sesi</span><span>Free</span><span>Expired (Hari)</span><span>Harga (Rp)</span><span></span>
                         </div>
-                        @endforeach
+                        <div id="addPtPkgRows" class="pt-pkg-rows">
+                            @foreach([['sessions' => 6, 'bonus' => 0, 'expiry' => 21, 'price' => 600000], ['sessions' => 12, 'bonus' => 1, 'expiry' => 42, 'price' => 1200000], ['sessions' => 18, 'bonus' => 2, 'expiry' => 63, 'price' => 1800000]] as $idx => $defaultPkg)
+                            <div class="pt-pkg-row">
+                                <input type="number" name="packages[{{ $idx }}][sessions]" class="form-control" value="{{ $defaultPkg['sessions'] }}" min="1" placeholder="6" required>
+                                <input type="number" name="packages[{{ $idx }}][bonus_sessions]" class="form-control" value="{{ $defaultPkg['bonus'] }}" min="0" placeholder="0">
+                                <input type="number" name="packages[{{ $idx }}][expiry_days]" class="form-control" value="{{ $defaultPkg['expiry'] }}" min="1" max="365" placeholder="21" required>
+                                <input type="number" name="packages[{{ $idx }}][price]" class="form-control" value="{{ $defaultPkg['price'] }}" min="0" placeholder="600000" required>
+                                <button type="button" class="btn btn-red btn-sm" onclick="removePtPackageRow(this)" title="Hapus baris">×</button>
+                            </div>
+                            @endforeach
+                        </div>
                     </div>
                 </div>
 
@@ -396,10 +495,12 @@
                     <label style="margin:0;">Paket Sesi &amp; Harga (Rp) *</label>
                     <button type="button" class="btn btn-outline btn-sm" onclick="addPtPackageRow('editPtPkgRows')">+ Tambah Sesi</button>
                 </div>
-                <div style="display:grid;grid-template-columns:0.7fr 0.7fr 0.85fr 1.15fr auto;gap:8px;color:var(--muted);font-size:9px;text-transform:uppercase;letter-spacing:.06em;margin-bottom:2px;">
-                    <span>Sesi</span><span>Free</span><span>Expired (Hari)</span><span>Harga (Rp)</span><span></span>
+                <div class="pt-pkg-scroll">
+                    <div class="pt-pkg-header">
+                        <span>Sesi</span><span>Free</span><span>Expired (Hari)</span><span>Harga (Rp)</span><span></span>
+                    </div>
+                    <div id="editPtPkgRows" class="pt-pkg-rows"></div>
                 </div>
-                <div id="editPtPkgRows" class="pt-pkg-rows"></div>
             </div>
             <div style="display:flex;gap:18px;flex-wrap:wrap;">
                 <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text);">

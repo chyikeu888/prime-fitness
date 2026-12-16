@@ -135,6 +135,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         // Plans (Membership & Personal Trainer)
         Route::get('/plans',                    [MembershipPlanController::class, 'index'])->name('plans.index');
         Route::post('/plans',                   [MembershipPlanController::class, 'store'])->name('plans.store');
+        Route::put('/plans/additional-new-card',[MembershipPlanController::class, 'updateAdditionalNewCard'])->name('plans.additional-card.update');
         Route::put('/plans/{plan}',             [MembershipPlanController::class, 'update'])->name('plans.update');
         Route::delete('/plans/{plan}',          [MembershipPlanController::class, 'destroy'])->name('plans.destroy');
         Route::post('/plans/trainers',          [MembershipPlanController::class, 'storeTrainer'])->name('plans.trainers.store');
