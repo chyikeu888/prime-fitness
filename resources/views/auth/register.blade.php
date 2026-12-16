@@ -7,11 +7,10 @@
     <header class="register-header">
         <a href="{{ route('home') }}" class="back-link">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5m7-7-7 7 7 7"/></svg>
-            <span>←</span>
-            Kembali
+            <span>Kembali</span>
         </a>
         @include('partials.brand-lockup')
-        <div></div>
+        <div aria-hidden="true"></div>
     </header>
 
     <div class="register-shell">

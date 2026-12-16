@@ -1331,7 +1331,8 @@ footer {
 }
 
 .back-link {
-  display: flex;
+  display: inline-flex;
+  align-items: center;
   gap: 10px;
   color: var(--muted);
   border: 0;
@@ -1340,6 +1341,7 @@ footer {
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+  text-decoration: none;
   transition: color 0.2s;
 }
 
@@ -1519,10 +1521,19 @@ footer {
   width: min(1180px, calc(100% - 48px));
   height: 92px;
   margin: 0 auto;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(28px, 1fr) auto minmax(28px, 1fr);
   align-items: center;
-  justify-content: space-between;
+  gap: 12px;
   border-bottom: 1px solid var(--line);
+}
+
+.register-header .back-link {
+  justify-self: start;
+}
+
+.register-header .brand {
+  justify-self: center;
 }
 
 .register-shell {
@@ -2539,14 +2550,20 @@ footer {
   .register-header {
     width: calc(100% - 32px);
     height: 70px;
+    gap: 8px;
   }
 
   .register-header .back-link {
-    font-size: 0;
+    gap: 0;
+  }
+
+  .register-header .back-link svg {
+    width: 20px;
+    height: 20px;
   }
 
   .register-header .back-link span {
-    font-size: 21px;
+    display: none;
   }
 
   .register-shell {
