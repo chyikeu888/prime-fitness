@@ -29,7 +29,12 @@
 
     <div id="qrScannerBox" style="display:none;margin-top:16px;padding-top:16px;border-top:1px solid var(--line);">
         <div id="qrReader" style="width:100%;max-width:340px;margin:0 auto;border-radius:8px;overflow:hidden;border:1px solid rgba(41,194,236,0.35);"></div>
-        <p id="qrScannerHint" style="text-align:center;color:var(--muted);font-size:11px;margin-top:8px;">Arahkan QR Code Member ke kamera.</p>
+        <div id="qrFileReader" style="display:none;"></div>
+        <p id="qrScannerHint" style="text-align:center;color:var(--muted);font-size:11px;margin-top:8px;line-height:1.5;">Arahkan QR Code Member ke kamera.</p>
+        <div style="display:flex;justify-content:center;gap:8px;margin-top:10px;flex-wrap:wrap;">
+            <label for="qrPhotoInput" class="btn btn-cyan btn-sm" style="cursor:pointer;">Ambil Foto QR (Kamera HP)</label>
+            <input type="file" id="qrPhotoInput" accept="image/*" capture="environment" style="display:none;">
+        </div>
     </div>
 </div>
 
@@ -96,7 +101,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     toggleBtn.addEventListener('click', async function () {
-        if (isRunning) {
+        if (isRunning || scannerBox.style.display === 'block') {
             await stopScanner();
             return;
         }
@@ -109,6 +114,13 @@ document.addEventListener('DOMContentLoaded', function () {
 
         scannerBox.style.display = 'block';
         toggleBtn.textContent = 'Tutup Kamera';
+
+        if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            isRunning = false;
+            hintEl.textContent = 'Live kamera tidak bisa memunculkan izin di HTTP LAN (' + window.location.origin + '). Gunakan tombol "Ambil Foto QR (Kamera HP)" di bawah atau buka halaman lewat HTTPS.';
+            return;
+        }
+
         hintEl.textContent = 'Membuka kamera... arahkan QR Code Member ke kotak.';
 
         qrScanner = new Html5Qrcode('qrReader');
@@ -126,9 +138,39 @@ document.addEventListener('DOMContentLoaded', function () {
             hintEl.textContent = 'Arahkan QR Code Member ke kamera.';
         } catch (err) {
             isRunning = false;
-            hintEl.textContent = 'Kamera tidak tersedia atau izin ditolak. Gunakan scanner USB atau ketik kode manual.';
+            const errName = (err && err.name) ? err.name : '';
+            if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
+                hintEl.textContent = 'Izin kamera ditolak oleh browser. Izinkan akses kamera di pengaturan situs browser atau gunakan "Ambil Foto QR (Kamera HP)".';
+            } else {
+                hintEl.textContent = 'Kamera live tidak tersedia atau diblokir. Gunakan tombol "Ambil Foto QR (Kamera HP)" di bawah, scanner USB, atau ketik kode manual.';
+            }
         }
     });
+
+    const photoInput = document.getElementById('qrPhotoInput');
+    if (photoInput) {
+        photoInput.addEventListener('change', async function () {
+            const file = this.files && this.files[0];
+            if (!file) return;
+            if (typeof Html5Qrcode === 'undefined') {
+                hintEl.textContent = 'Library QR gagal dimuat. Ketik kode member secara manual.';
+                return;
+            }
+            scannerBox.style.display = 'block';
+            hintEl.textContent = 'Membaca QR Code dari foto...';
+            try {
+                const fileScanner = new Html5Qrcode('qrFileReader');
+                const decodedText = await fileScanner.scanFile(file, false);
+                codeInput.value = String(decodedText || '').trim();
+                hintEl.textContent = 'QR terbaca! Memproses check-in...';
+                formEl.submit();
+            } catch (e) {
+                hintEl.textContent = 'QR tidak terbaca dari foto. Pastikan kode QR terlihat jelas & fokus, lalu coba lagi.';
+            } finally {
+                photoInput.value = '';
+            }
+        });
+    }
 });
 </script>
 @endpush

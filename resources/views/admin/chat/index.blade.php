@@ -221,6 +221,78 @@
         .ch-overlay.center { padding: 14px; }
         .ch-dialog { padding: 20px 16px; border-radius: 10px; }
         .ch-drawer { max-width: 100% !important; }
+        .ch-drawer .ch-row { padding-bottom: max(14px, env(safe-area-inset-bottom)) !important; }
+        #chCari { max-width: 100% !important; width: 100%; border-radius: 8px; }
+        .ch-table-wrap {
+            overflow-x: visible;
+            background: transparent;
+            border: 0;
+        }
+        .ch-t {
+            min-width: 0 !important;
+            width: 100%;
+            display: block;
+        }
+        .ch-t thead {
+            display: none;
+        }
+        .ch-t tbody {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .ch-t tr {
+            display: grid;
+            grid-template-columns: 1fr auto;
+            gap: 10px 12px;
+            padding: 14px 16px;
+            background: var(--card);
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            align-items: center;
+        }
+        .ch-t td {
+            display: block;
+            padding: 0;
+            border: 0;
+            min-width: 0;
+        }
+        .ch-t td:nth-child(1) {
+            grid-column: 2;
+            grid-row: 1;
+            font-size: 11px;
+            text-align: right;
+        }
+        .ch-t td:nth-child(2) {
+            grid-column: 1;
+            grid-row: 1;
+        }
+        .ch-t td:nth-child(3) {
+            grid-column: 1 / -1;
+            grid-row: 2;
+            padding: 10px 12px;
+            background: var(--bg-2);
+            border: 1px solid rgba(159, 178, 189, 0.14);
+            border-radius: 8px;
+        }
+        .ch-t td:nth-child(3) .ch-msgbtn {
+            display: block;
+            width: 100%;
+            white-space: normal;
+            overflow-wrap: break-word;
+            line-height: 1.5;
+            min-height: 0;
+        }
+        .ch-t td:nth-child(4) {
+            grid-column: 1;
+            grid-row: 3;
+            justify-self: start;
+        }
+        .ch-t td:nth-child(5) {
+            grid-column: 2;
+            grid-row: 3;
+            justify-self: end;
+        }
     }
 </style>
 @endpush
