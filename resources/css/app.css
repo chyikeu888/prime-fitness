@@ -4783,6 +4783,42 @@ footer {
     grid-template-columns: 1fr;
   }
 
+  .payment-method-option {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 8px;
+    padding: 16px 14px;
+    border-radius: 10px;
+  }
+
+  .payment-method-option input[type="radio"] {
+    margin-top: 0;
+  }
+
+  .payment-actions .angle-btn {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+  }
+
+  .payment-actions .angle-btn>span {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .payment-cash-box {
+    justify-items: center;
+    text-align: center;
+    border-radius: 10px;
+  }
+
+  .payment-cash-icon {
+    margin: 0 auto 4px;
+    border-radius: 10px;
+  }
+
   .qris-fullscreen-card {
     padding: 32px 22px;
   }

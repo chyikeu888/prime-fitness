@@ -4,7 +4,7 @@ Chatbot hanya ada di web, jadi pesan admin tidak dikirim ke mana-mana: pesan ter
 diambil widget Prima di web member lewat GET /chat/pesan-baru (polling). Modul ini tetap dipisah
 supaya kanal lain (misalnya WhatsApp resmi gym) bisa ditambahkan di satu tempat.
 """
-NAMA_KANAL = {"web": "Web"}
+NAMA_KANAL = {"web": "Web", "guest": "Web"}
 
 
 def jenis(user_id: str) -> str:
@@ -17,6 +17,6 @@ def nama_kanal(user_id: str) -> str:
 
 def kirim(user_id: str, teks: str) -> tuple[bool, str]:
     """(berhasil, keterangan)."""
-    if jenis(user_id) == "web":
-        return True, "disimpan untuk web member"
+    if jenis(user_id) in ("web", "guest"):
+        return True, "disimpan untuk web"
     return False, "kanal ini belum didukung"

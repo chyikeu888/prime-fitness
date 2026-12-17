@@ -64,6 +64,20 @@ def test_web_member_disimpan_lalu_diambil_widget(client, palsu_model):
     assert riw["pesan"][0]["teks"] == "min mau ngobrol sama admin"
 
 
+def test_guest_web_bisa_dikirim_balasan_dan_peluang(client, palsu_model):
+    tiket = buka_tiket(client, palsu_model, teks="min mau tanya promo", user_id="guest:tamu1",
+                       nama_lengkap="Pengunjung Web", first_name=None)
+    assert client.post(f"/admin/percakapan/{tiket}/balas", json={"text": "Halo Kak, promo masih ada"}).status_code == 200
+    peluang = client.post("/admin/peluang/kirim", json={
+        "user_id": "guest:tamu1",
+        "jenis": "calon",
+        "text": "Yuk mampir ke Prime Fitness Studio!",
+    })
+    assert peluang.status_code == 200 and peluang.json()["ok"] is True
+    baru = client.get("/chat/pesan-baru", params={"user_id": "guest:tamu1"}).json()
+    assert len(baru["pesan"]) == 2
+
+
 def test_tandai_selesai_menutup_mode_admin_dan_mengabari(client, palsu_model):
     tiket = buka_tiket(client, palsu_model, first_name="Rina")
     r = client.post(f"/admin/percakapan/{tiket}/selesai").json()
